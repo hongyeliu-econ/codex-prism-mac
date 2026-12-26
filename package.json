@@ -1,0 +1,18 @@
+{
+  "name": "codex-prism-mac",
+  "description": "Unofficial Codex Prism for macOS fork. R6 modified 2026-12-26. See NOTICE for original authors.",
+  "version": "0.3.8",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "test": "TMPDIR=$(realpath \"${TMPDIR:-/tmp}\") node --test test/*.test.mjs",
+    "test:renderer": "node --test --test-concurrency=1 test/*.browser.mjs",
+    "update:init": "node tools/publisher.mjs init",
+    "update:pack": "node tools/publisher.mjs pack",
+    "update:verify": "node tools/check-release.mjs",
+    "update:reset": "node tools/reset-ui.mjs",
+    "build": "bash mac/build.sh"
+  }
+}

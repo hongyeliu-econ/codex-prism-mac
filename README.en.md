@@ -1,0 +1,65 @@
+# Codex Prism R6 for macOS
+
+[简体中文](README.md) · **English** · [Releases](https://github.com/hongyeliu-econ/codex-prism-mac/releases/latest) · [Changelog](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
+
+Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
+
+**R6 is an independent fork, modified on 2026-12-26.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+
+![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r6-dark.png)
+
+## Start here
+
+You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
+
+1. Review the permissions below. Download the [R6 app for Apple Silicon](https://github.com/hongyeliu-econ/codex-prism-mac/releases/latest/download/Codex-Prism-R6-macOS-arm64.zip) and compare its SHA-256 with `SHA256SUMS.txt` from the same release. Extract **Codex Prism.app** into Applications. The app requires Node.js too.
+2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
+3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
+4. To return to the original interface, quit the client and reopen it from its official icon.
+
+The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it, review the source and build locally. To run the source directly, keep all files together, start a terminal in the directory containing `launch.mjs` and run `node launch.mjs`. No npm installation is needed at runtime.
+
+## What changes in R6
+
+| Goal | Setting |
+| --- | --- |
+| Read text, code and tables on a busy background | In **Look → Reading contrast**, try **Auto** or **High**. **Manual** keeps your transparency settings. Suggestions stay gray until accepted. |
+| Extend the wallpaper into a side conversation | Use **Look → Side Chat background**. The two conversations can share one video. |
+| Move the Dock button | Drag it, press Esc to cancel, or focus it and use the arrow keys. Hold Shift for ten-pixel steps. Reset in **System → Button position**. |
+| Keep the scene moving while typing | Turn continuous motion on or off under **Motion**. It starts on. Turning it off restores the individual pause preferences and can save power. |
+| Use only the palette | Open [native-themes.html](native-themes.html) locally to create a theme code. Save your existing theme first. |
+
+![Alabaster, a sample conversation and the reading settings](docs/images/r6-light.png)
+
+Both images use the R6 renderer and bundled wallpaper in an offline demonstration layout. All projects and conversations are fictional. The actual appearance varies with window size and client version.
+
+## Permissions, storage and updates
+
+- The launcher attaches through a private parent–child debugging pipe. It opens no TCP debugging port. **The UI code can read page content.** Only use builds and updates from sources you trust. macOS may attribute a client request such as microphone access to Prism.
+- Settings, logs and imported wallpaper copies live under `~/.codex-prism`. Some presentation preferences live in the client’s local storage. When reporting problems, omit account details, real chats, config files and raw logs.
+- **System → Live UI updates** checks this fork’s GitHub releases on demand. Confirm to download a UI and verify its signature. One offline rollback is available after a successful update. Launcher, service, bundled asset and publisher-key changes require a full installation. The upstream UI cache is ignored. A build without a configured release channel uses the bundled interface.
+- See [the channel configuration](src/updates/channel.mjs). Check and download requests contact GitHub without storing a GitHub token in Prism.
+
+## Build and test
+
+Install the Xcode Command Line Tools. From the repository root run
+
+```sh
+npm test
+npm run build
+```
+
+The archive is written to `outputs/Codex-Prism-R6-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts playwright-core
+npm run test:renderer
+```
+
+See [release tooling](tools/README.md) before maintaining a separate distribution. The `private` package flag prevents accidental publication on npm.
+
+## Credits and license
+
+[License](LICENSE) · [Upstream and modification notices](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [In-app credits](docs/images/system.png)
+
+Original work © 2026 RMvdesi. Thanks to YZLSHAKE, XiGuaOhh, RMvdesi and the upstream contributors. Distributed under the **GNU General Public License version 3 only**, without warranty. Keep attribution, license and modification notices with redistributed copies and make the corresponding source available. Product names and trademarks belong to their respective owners.

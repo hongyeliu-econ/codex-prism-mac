@@ -1,0 +1,65 @@
+# Codex Prism R6 for macOS
+
+**简体中文** · [English](README.en.md) · [下载 R6](https://github.com/hongyeliu-econ/codex-prism-mac/releases/latest) · [使用说明](使用说明.md) · [版本记录](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
+
+给兼容的 ChatGPT / Codex 桌面客户端加上动态壁纸、阅读对比度、液态玻璃和像素伙伴。按 **⌥⇧P** 可以切换配色、调整背景或暂时关闭效果。独立启动器不改写官方应用包。
+
+**R6 是独立修改版，修改日期为 2026-12-26。** 基于 [YZLSHAKE 的 macOS 移植版 v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f)，上游为 [XiGuaOhh / Codex Prism](https://github.com/XiGuaOhh/codex-prism)，原作为 [RMvdesi / Obsidian Prism](https://github.com/RMvdesi/obsidian-prism)。本版由社区独立维护，未获 OpenAI 或上游作者背书。
+
+![暖白主题下的对话、语法高亮、桌宠和阅读对比度开关](docs/images/r6-light.png)
+
+## 快速开始
+
+需要 **Apple Silicon Mac、macOS 13 或更高版本、Node.js 22 或更高版本**，以及兼容的官方桌面客户端。应用包也需要 Node.js。将 `ChatGPT.app` 或 `Codex.app` 放在 `/Applications` 或 `~/Applications`。部分同名客户端采用不同的技术架构，启动器只接受签名和应用标识匹配的版本。
+
+1. 获取完整源码，进入含有 `launch.mjs` 的目录。首次使用前请阅读下方的权限说明。
+2. 保存工作，等待任务完成，按 **⌘Q** 完全退出桌面客户端。
+3. 运行 `node launch.mjs`，或双击 `启动 Prism.command`。运行时无需安装 npm 依赖。
+4. 按 **⌥⇧P**，或点击标题栏的棱镜。要恢复官方界面，完全退出后从官方图标重新启动。
+
+若使用 R6 发布页的 [Codex-Prism-R6-macOS-arm64.zip](https://github.com/hongyeliu-econ/codex-prism-mac/releases/latest/download/Codex-Prism-R6-macOS-arm64.zip)，请先核对同版的 `SHA256SUMS.txt`，解压后将 **Codex Prism.app** 放入「应用程序」再启动。应用使用本机临时签名，未经 Apple 公证。若系统拦截，请先核实来源，或审阅源码后自行构建。
+
+## R6 的变化
+
+| 想做什么 | 在哪里调整 |
+| --- | --- |
+| 阅读长文和代码 | **外观 → 阅读对比度**。自动模式为文字区补足底色，增强适合明暗变化较大的壁纸，手动保留自选透明度。已输入的文字和灰色预填分开着色。 |
+| 给侧聊加背景 | **外观 → 侧聊背景**。主聊天和侧聊可共用一段动态壁纸。 |
+| 移动棱镜按钮 | 直接拖动，按 Esc 取消。聚焦后用方向键微调，配合 Shift 每次移动 10 像素。到 **系统 → 入口位置** 可复位。 |
+| 输入时保持动态 | **动效 → 滚动和打字时保持动效** 默认开启。关闭后可以分别设置滚动、输入时的暂停策略。连续播放通常更耗电。 |
+| 只用主题色 | 用浏览器打开 [native-themes.html](native-themes.html)，离线生成导入码。先备份原有配色。 |
+
+![黑曜主题下的代码阅读、壁纸和输入框](docs/images/r6-dark.png)
+
+以上示例在离线模拟窗口中使用 R6 的渲染代码和内置壁纸生成。对话、项目及布局为示例，实际界面随客户端版本和窗口尺寸变化。
+
+## 权限与更新
+
+- 启动器核对客户端签名，通过父子进程的私有调试管道加载界面。**Prism 脚本有能力读取页面内容**，请只运行可信版本。它不开放 TCP 调试端口。macOS 可能把听写等权限请求归到 Prism 名下，按需授权。
+- 配置、日志和导入的壁纸副本保存在 `~/.codex-prism`。阅读对比度、入口位置和部分动效偏好保存在客户端本地。提交反馈前请遮盖账户信息，勿附上原始聊天、配置或日志。
+- 在 **系统 → 界面热更新** 手动查询本分支的 GitHub 正式版。确认后下载并验证签名。界面更新可离线回退一次。启动器、后台、媒体和更新公钥变更需要更换完整应用。R6 忽略上游版本的界面更新缓存。未配置独立更新源的构建只使用随包界面。
+- 以源码执行时，更新源配置见 [channel.mjs](src/updates/channel.mjs)。更新检查会向 GitHub 发起请求，不需要在客户端保存 GitHub 凭据。
+
+## 构建与测试
+
+在已安装 Xcode 命令行工具的 Mac 上，从源码根目录运行以下命令。
+
+```sh
+npm test
+npm run build
+```
+
+应用压缩包生成在 `outputs/Codex-Prism-R6-macOS-arm64.zip`。浏览器回归还需要 `playwright-core` 和兼容的 Chrome。默认使用 Chrome，也可以设置 `PRISM_BROWSER_PATH` 指向浏览器可执行文件。
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts playwright-core
+npm run test:renderer
+```
+
+维护者可参考 [发布说明](tools/README.md)。本项目在 `package.json` 中设置 `private: true` 以防误发到 npm，源代码按下述许可提供。
+
+## 署名与许可
+
+[完整许可证](LICENSE) · [原始声明与 R6 修改记录](NOTICE) · [第三方许可与贡献者](THIRD_PARTY_NOTICES.md) · [应用内署名](docs/images/system.png)
+
+原作 © 2026 RMvdesi。感谢 YZLSHAKE、XiGuaOhh、RMvdesi 和所有上游贡献者。本项目按 **GNU GPL 第 3 版，仅限该版本** 分发，不提供担保。再分发请保留许可、署名和修改说明，提供对应版本的完整源码。产品名称和商标归各自权利人所有。
