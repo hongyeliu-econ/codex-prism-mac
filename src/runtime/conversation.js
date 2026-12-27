@@ -1,12 +1,13 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · modified for macOS 2026-12-17
  * Bind the upstream horizon, ripple field and pointer optics to visible Codex
  * surfaces. Never replace transcript nodes or animate historical turns. */
 function mountConversation() {
-  let pane, composer, rim, layer, sky, glyphs, waves, gridKey;
+  let pane, fieldHost, composer, rim, layer, sky, glyphs, waves, gridKey;
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
-  let pointer = null, lastPointer = 0, skyKey = '';
+  let pointer = null, lastPointer = 0, skyKey = '', fieldWidth=0, fieldHeight=0;
   let driftTimer=0, driftFrame=0, lastGlyph=0, scrollingList=false;
   let holdUntil = 0, idleTimer = 0, scrolled = false, inChat = false, pickerOpen = false;
   const settle=createScrollSettle(endScroll);
@@ -25,6 +26,7 @@ function mountConversation() {
     if (away) {
       cancelAnimationFrame(frameId); frameId=wakeUntil=0;
       rim?.cancelPendingRaf();
+      feedback.stopFlow();
     } else if (!sleeping) resume();
     syncDrift();
   }
@@ -50,18 +52,112 @@ function mountConversation() {
     syncRest();
   },()=>scrolled);
   const pacer=createFramePacer();
-  const glass = mountLiquidGlass(pacer,motionHeld);
-  const feedback=mountTaskFeedback();
+  const glass = mountLiquidGlass(pacer,motionHeld,(target,now)=>rim?.measuredBox(target,now));
+  const feedback=mountTaskFeedback(()=>away);
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
     rimDirty=true;
     if(!scrolled && !paused())syncRim();
   });
-  const controls = mountComposerControls(open => { pickerOpen = open; hold(180); });
+  const menus=new Set();
+  function picker(id,open) {
+    if(open)menus.add(id);else menus.delete(id);
+    pickerOpen=!!menus.size;
+    hold(180);
+  }
+  const controls=mountComposerControls(open=>picker(host,open));
+  // Side Chat can be portalled outside main. Restrict its decoration to its
+  // editor. Never bind a second clock, pet, background or animation loop.
+  const sides=new Map();
+  const tabSelector='[role="tabpanel"][data-app-shell-tab-panel-controller="right"]';
+  const sideData='data-cp-side-composer';
+  const sideVisibilityOptions={visibilityProperty:true,opacityProperty:true};
+  // Preloaded tabs can enter and leave the layout by toggling visibility
+  // alone. Observe their shells, never class or style on the transcript.
+  const sideVisibility=new MutationObserver(changes=>{
+    // Translations can move a mounted pane without firing ResizeObserver.
+    // Invalidate before the next paint, even if scrolling delays the scan.
+    for(const side of sides.values()){
+      if(!changes.some(change=>change.target.contains(side.box)))continue;
+      // A cached pane can keep scrolling while the full scan is deferred.
+      if(scrolled)side.visible=null;
+      const pointer=rim?.sideMoved(side.box);
+      if(pointer && side.light)glass.move(pointer,side);
+    }
+    scheduleScan();
+  });
+  let shells=new Set();
+  function observeShells(next){
+    if(next.size===shells.size && [...next].every(el=>shells.has(el)))return;
+    sideVisibility.disconnect();
+    for(const el of next)sideVisibility.observe(el,{attributeFilter:['class','style','data-state']});
+    shells=next;
+  }
+  const sideBoxes=()=>Array.from(sides.values(),s=>s.box);
+  const rightSurface=sideChatSurface+','+tabSelector;
+  const scrollPanel=sidebarSurface+','+rightSurface;
+  const inactiveSide='[inert],.invisible,.hidden,[data-state="inactive"]';
+  function clearSideClone(box){
+    // Cloning a cached tab copies attributes and children, not the canvas
+    // bitmap or the listeners. A hidden file preview must not keep a copy.
+    box.removeAttribute(sideData);
+    box.removeAttribute('data-codex-prism-prism-cv');
+    clearBox(box);
+    clearUsageClones(box);
+    box.querySelectorAll(':scope > .cp-prism-rim-cv,:scope > .cp-glass-light').forEach(n=>n.remove());
+  }
+  function clearBox(box){
+    if(!box)return;
+    box.removeAttribute('data-codex-prism-prism-box');
+    for(const key of ['--ag-px','--ag-py'])box.style.removeProperty(key);
+  }
+  function dropSide(panel) {
+    const state=sides.get(panel);
+    glass.forgetSide(state);
+    state.controls.destroy();
+    state.light?.remove();
+    state.box.removeAttribute(sideData);
+    clearBox(state.box);
+    rim?.forgetSide(state.box);
+    sides.delete(panel);
+    menus.delete(panel);pickerOpen=!!menus.size;
+    rimDirty=true;
+  }
+  function syncSides(next) {
+    for(const [panel,state] of sides)if(state.box!==next.get(panel))dropSide(panel);
+    for(const [panel,box] of next){
+      let side=sides.get(panel);
+      if(!side){
+        side={box,controls:mountComposerControls(open=>picker(panel,open),panel)};
+        sides.set(panel,side);
+        setAttr(box,sideData,getComputedStyle(box).position==='static'?'relative':'1');
+        rimDirty=true;
+      }
+      side.visible=true;
+      side.controls.apply(box);
+      // Share the glass controller's specular pass. No extra backdrop blur
+      // or displacement map just to paint a small moving highlight.
+      if(moving() && de.hasAttribute('data-codex-prism-glass')){
+        if(!side.light?.isConnected || side.light.parentElement!==box){
+          box.querySelectorAll(':scope > .cp-glass-light').forEach(node=>node.remove());
+          const light=doc.createElement('i');
+          light.className='cp-glass-light';
+          light.setAttribute('aria-hidden','true');
+          box.append(side.light=light);
+        }
+      }else if(side.light){glass.forgetSide(side);side.light.remove();side.light=null;}
+    }
+  }
   const tasks = mountTaskSignals(scheduleTask);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
-  const watchFor = composerSel + ', ' + titlebarSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
-  const turnSignals=[taskDone,taskError,taskStop,taskDetails,nativeTurn].join(',');
+  const surfaces=[composerSel,titlebarSel,'[data-composer-rail]','[data-user-message-bubble]',
+    '[data-app-shell-main-surface]','[data-live-response-surface]','[data-turn-transcript]'].join(',');
+  const watchFor=[surfaces,taskMarkers,taskKeyNode].join(',');
+  const watchWithDetails=watchFor+','+taskDetails;
+  const removedMarkers=[taskApproval,nativeTurn,taskTerminal].join(',');
+  const removedWithDetails=removedMarkers+','+taskDetails;
+  const inside=(node,selector)=>node.matches(selector) || !!(node.firstElementChild && node.querySelector(selector));
+  const ownDecoration='#codex-prism-heatmap,#codex-prism-mascot-host,.cp-atmosphere,.cp-smooth-caret,.cp-usage';
   const active = new Set();
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
@@ -74,35 +170,34 @@ function mountConversation() {
   function releaseRim() {
     rim?.teardown();
     rim = null;
-    if (composer) {
-      composer.removeAttribute('data-codex-prism-prism-box');
-      for (const key of ['--ag-px','--ag-py']) composer.style.removeProperty(key);
-    }
+    clearBox(composer);
+    for(const side of sides.values())clearBox(side.box);
   }
   function syncRim() {
-    if (!composer || !moving() || config.performanceMode || !config.intensity) {rimDirty=false;return releaseRim();}
+    if ((!composer && !sides.size) || !moving() || config.performanceMode || !config.intensity) {rimDirty=false;return releaseRim();}
     if (rim && !rimDirty) return;
     if (paused()) {rimDirty=true;return;}
     rimDirty=false;
+    if(composer)setAttr(composer,'data-codex-prism-prism-box',1);
+    for(const side of sides.values())setAttr(side.box,'data-codex-prism-prism-box',1);
     if (!rim) {
-      setAttr(composer, 'data-codex-prism-prism-box', 1);
       rim = rimCore.createPrismRimCanvasController({
         isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
         motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs:pacer.gap,
-        getBubbles:()=>historyWindow.bubbles() ?? [...(pane?.querySelectorAll('[data-user-message-bubble]')||[])].filter(el=>!inSideChat(el)),
-        getActiveBox:()=>historyWindow.last()?composer:null,
+        getBubbles:()=>historyWindow.bubbles() ?? [...(pane?.querySelectorAll('[data-user-message-bubble]')||[])].filter(taskVisible),
+        getActiveBox:()=>composer, getSideBoxes:sideBoxes,
         getAmbientIntensity: () => config.intensity / 100, getAccentTone: spectrum,
-        canMountRealCanvas: el => el === composer || el.hasAttribute('data-user-message-bubble'),
+        canMountRealCanvas: el => el===composer || el.hasAttribute(sideData) || el.hasAttribute('data-user-message-bubble'),
         setAttrIfChanged: setAttr, runGuardedMut: fn => fn(), onComposerRimUpdate: mascot.light,
       });
     }
     rim.rescanNow();
-    rim.mountNewBoxes();
   }
   // The home field keeps a slow clock of its own. Typing and sidebar
   // traversal may cancel the full scene without cancelling the next glyph.
   function canDrift(){
-    return home && glyphs && glyphs.mode!=='none' && !disposed && !sleeping && !doc.hidden &&
+    return (home || (preferences.threadDrift && config.ripple==='all' && !motionHeld())) &&
+      glyphs && glyphs.mode!=='none' && !disposed && !sleeping && !doc.hidden &&
       !away && (!scrollingList || preferences.continuousMotion) && !config.performanceMode && moving();
   }
   function stopDrift(){
@@ -113,7 +208,7 @@ function mountConversation() {
   function syncDrift(){
     if(!canDrift())return stopDrift();
     if(driftTimer || driftFrame)return;
-    const delay=glyphs.mode==='2d'?200:resting?160:100;
+    const delay=!home?(resting?330:200):glyphs.mode==='2d'?200:resting?160:100;
     driftTimer=setTimeout(()=>{
       driftTimer=0;
       if(!canDrift())return;
@@ -139,16 +234,16 @@ function mountConversation() {
   function syncSky() {
     const field = !config.performanceMode && (config.ripple === 'all' || (home && config.ripple === 'home'));
     if (config.performanceMode && (sky || glyphs)) releaseSky();
-    if (!pane || !config.enabled || config.intensity === 0 || (!config.ambientGlow && !field)) return releaseSky();
+    if (!fieldHost || !config.enabled || config.intensity === 0 || (!config.ambientGlow && !field)) return releaseSky();
     if (!layer) {
       layer = doc.createElement('div');
       layer.className = 'cp-atmosphere';
       layer.setAttribute('aria-hidden','true');
-      pane.prepend(layer);
+      fieldHost.prepend(layer);
     }
     setAttr(layer,'data-home',+home);
     if (config.performanceMode) return;
-    const w = pane.clientWidth, h = pane.clientHeight;
+    const w = fieldHost.clientWidth, h = fieldHost.clientHeight;
     // Keep settled GPU surfaces across unrelated host updates. Wallpaper
     // sampling has its own tintChanged callback for asynchronous changes.
     const key=[w,h,devicePixelRatio,home,field,config.ambientGlow,config.intensity,mode(),spectrum(),motion()].join('/');
@@ -166,6 +261,7 @@ function mountConversation() {
     sky?.resize(w, Math.min(h, home ? 540 : 340), Math.min(home ? 1 : .85, devicePixelRatio));
     sky?.invalidate();
     if (field && gridKey !== w + '/' + h) {
+      fieldWidth=w;fieldHeight=h;
       const cols = Math.ceil(w / rippleCore.RIPPLE.cellWidth), rows = Math.ceil(h / rippleCore.RIPPLE.cellHeight);
       const cv = layer.querySelector('.cp-runes') || doc.createElement('canvas');
       cv.className = 'cp-runes';
@@ -231,10 +327,15 @@ function mountConversation() {
     scrolled=false;
     scrollingList=false;
     if(inChat){
+      controls.turnChanged();
       inChat=false;
       rim?.invalidateGeometry();
     }
     controls.scrollHold(false);
+    for(const side of sides.values())side.controls.scrollHold(false);
+    // A picker may have closed by unmounting its entire panel. Reconcile
+    // structure even when its old open flag still suppresses painting.
+    if(pendingScan && pickerOpen)scheduleScan();
     syncMotion();
   }
   function resume() {
@@ -255,6 +356,7 @@ function mountConversation() {
     if(!scrolled) {
       scrolled=true;
       controls.scrollHold(true);
+      for(const side of sides.values())side.controls.scrollHold(true);
     }
     if(chat)inChat=true;
     if(changed)syncMotion();
@@ -265,10 +367,20 @@ function mountConversation() {
     if(!config.enabled || disposed || sleeping || doc.hidden ||
        (config.performanceMode && !config.freezeOnScroll && !preferences.continuousMotion))return;
     const node=ev.target;
-    if(!node?.nodeType)return;
+    if(!node?.nodeType || (node.nodeType===1 && inactiveSurface(node)))return;
     if(ev.type==='wheel' && (ev.ctrlKey || (!ev.deltaX && !ev.deltaY)))return;
     if(node.closest?.(menuSurface+',[role="dialog"]'))return;
-    if(node.closest?.(sidebarSurface) || inSideChat(node))return beginScroll(false);
+    const panel=node.closest?.(scrollPanel);
+    if(panel){
+      if(panel.matches(sidebarSurface))return beginScroll(false);
+      // Work can scroll its outer tab as well as the nested chat. Reuse the
+      // last scan unless a shell mutation invalidated it mid-scroll.
+      if(node.closest(inactiveSide))return;
+      let side=sides.get(panel);
+      if(!side)for(const child of sides.values())if(panel.contains(child.box)){side=child;break;}
+      if(side && (side.visible ??= side.box.checkVisibility(sideVisibilityOptions)))return beginScroll(false);
+      return;
+    }
     if(!composer || !pane || composer.contains(node) ||
        (node!==doc && !pane.contains(node) && !node.contains?.(pane)))return;
     beginScroll(true);
@@ -318,12 +430,12 @@ function mountConversation() {
   }
   let overNav=false, navY=0, navAt=0;
   function onPointer(ev) {
-    if (!pane || !config.enabled || sleeping || doc.hidden) return;
+    if ((!fieldHost && !sides.size) || !config.enabled || sleeping || doc.hidden || ev.target.closest?.('#codex-prism-heatmap')) return;
     const press = ev.type === 'pointerdown';
     if(!press && ev.target.closest?.(sidebarSurface)){
       const now=performance.now(), distance=Math.abs(ev.clientY-navY);
       if(!overNav){
-        rim?.onPointerMove(ev);
+        rim?.onLeave();
         glass.resetLight();
         overNav=true;
       }else if(config.adaptiveFps && !ev.buttons && now-navAt<130 && distance>=24){
@@ -335,21 +447,28 @@ function mountConversation() {
       return;
     }
     overNav=false;navAt=0;
+    const right=ev.target.closest?.(rightSurface);
+    const side=right && sides.get(right);
+    if(right && !side){
+      if(!press){rim?.onLeave();glass.resetLight();}
+      return;
+    }
     if (!moving() || paused() || config.performanceMode) return;
     // A portal can sit directly over the editor. Skip backdrop hit testing
     // and painting while traversing its trigger, slider or menu items.
     if (!press) {
       if (ev.target.closest?.(menuTarget)) return;
-      rim?.onPointerMove(ev);
-      glass.move(ev);
+      rim?.onPointerMove(ev,side?.box);
+      glass.move(ev,side);
     }
-    if (!pane.contains(ev.target) || inSideChat(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
+    if (right || !fieldHost?.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
     if (press && home) mascot.notify('ripple', { x: ev.clientX - composer.getBoundingClientRect().left });
     if (!glyphs) return;
     const now = performance.now();
     if (!press && now - lastPointer < 30) return;
-    const r = pane.getBoundingClientRect();
-    pointer = { x: ev.clientX-r.left,y:ev.clientY-r.top };
+    const r = layer.getBoundingClientRect();
+    if(!r.width || !r.height)return;
+    pointer = { x:(ev.clientX-r.left)*fieldWidth/r.width, y:(ev.clientY-r.top)*fieldHeight/r.height };
     lastPointer = now;
     if (press) waves.disturb(Math.floor(pointer.x/7), Math.floor(pointer.y/15));
     glyphs.invalidate();
@@ -360,31 +479,59 @@ function mountConversation() {
     if (disposed || sleeping) return;
     // Native activity text and tool state can change on every streamed update.
     // Reuse the active composer and geometry unless a layout scan also arrived.
-    const reuse=taskOnly && (!pendingScan || (scrolled && preferences.continuousMotion)) &&
+    const reuse=taskOnly && (!pendingScan || scrolled) &&
       composer?.isConnected && pane?.contains(composer) && !inactiveSurface(composer) && !inSideChat(composer);
     taskOnly=false;
     if (reuse) return syncTask(true,false);
-    const candidates = config.enabled ? [...host.querySelectorAll(composerSel)].filter(el=>!inSideChat(el)) : [];
+    const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
+    const nextSides=new Map(),nextShells=new Set(),targets=new Set();
     const visible = candidates.filter(el => {
+      if(el.hasAttribute(sideData) && ![...sides.values()].some(s=>s.box===el))clearSideClone(el);
       if (el.closest('[role="dialog"]') || inactiveSurface(el)) return false;
+      const panel=el.closest(sideChatSurface);
+      const tab=el.closest(tabSelector);
+      // File previews and loading tabs can briefly retain a recycled editor.
+      if(tab && (!panel || (tab.dataset.tabId && !tab.dataset.tabId.startsWith('sidechat:'))))return false;
+      if(panel){
+        for(let shell=el;shell && shell!==host && !shell.matches('main,[data-app-shell-main-surface],[data-app-shell-frame]');shell=shell.parentElement){
+          nextShells.add(shell);
+        }
+        if(el.closest(inactiveSide) || !el.checkVisibility(sideVisibilityOptions))return false;
+      }
+      targets.add(el);
       const r = el.getBoundingClientRect();
-      return r.width > 90 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && el.querySelector('.ProseMirror,[contenteditable="true"],textarea');
+      if(r.width<=90 || r.height<=10 || r.top>=innerHeight || r.bottom<=0 || r.right<=0 || r.left>=innerWidth ||
+          !el.querySelector('.ProseMirror,[contenteditable="true"],textarea'))return false;
+      if(!panel)return true;
+      if(!nextSides.get(panel)?.contains(doc.activeElement))nextSides.set(panel,el);
+      return false;
     });
+    observeShells(nextShells);
     const next = visible.find(el => el.contains(doc.activeElement)) || visible.at(-1);
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
     const same = next && composer === next;
     pendingScan=false;
-    if (composer !== next) { endTyping(); endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
+    if (composer !== next) {
+      endTyping(); endScroll(); releaseRim(); composer=next; rimDirty=true;
+      menus.delete(host);pickerOpen=!!menus.size;
+    }
     if (pane !== main) { releaseSky(); pane = main; }
-    const targets = new Set([...candidates, ...(pane ? [pane] : [])]);
+    // The split can resize or move independently of the outer conversation.
+    const split=next?.closest('[data-app-shell-main-pane][data-app-shell-workspace-layout="split"]');
+    fieldHost=split && main?.contains(split) && split.clientWidth && split.clientHeight ? split : main;
+    if(layer && layer.parentElement!==fieldHost)releaseSky();
+    if(pane){targets.add(pane);targets.add(fieldHost);}
+    if(split)targets.add(split);
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
+    heat?.place(home ? composer : null,pane);
     if(historyWindow.sync(pane)) rimDirty=true;
-    syncTask(same,true);
+    syncTask(same,true,nextSides);
   }
-  function syncTask(same,layout) {
-    const task=tasks.read(composer,pane,historyWindow.taskTurn());
+  function syncTask(same,layout,nextSides) {
+    const task=!layout && scrolled ? tasks.refresh(composer,pane,historyWindow.taskTurn) :
+      tasks.read(composer,pane,historyWindow.taskTurn());
     const running=task.busy;
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
@@ -395,6 +542,7 @@ function mountConversation() {
     if (layout) {
       controls.apply(composer);
       glass.apply(composer);
+      syncSides(nextSides);
       syncRim();
       syncSky();
     }
@@ -413,85 +561,140 @@ function mountConversation() {
     if (sleeping || disposed) return;
     // Existing task feedback can update during a scroll. A full layout
     // reconciliation still waits until the list settles.
-    if (scrolled && composer?.isConnected && !(partial && preferences.continuousMotion)) {pendingScan=true;return;}
+    if (scrolled && composer?.isConnected) {
+      pendingScan=true;
+      if(!partial)return;
+    }
     if (!rescanId) {taskOnly=partial;rescanId=requestAnimationFrame(scan);}
     else if (!partial) taskOnly=false;
   }
   const observer = new MutationObserver(changes => {
     if (disposed || !config.enabled) return;
+    const details=needsTaskDetails();
+    const added=details?watchWithDetails:watchFor, removed=details?removedWithDetails:removedMarkers;
     let count = 0;
     for (const change of changes) {
-      // Virtualized navigation rows never contain a conversation surface.
-      if (change.target.closest?.(sidebarSurface) || inSideChat(change.target)) continue;
-      // One reconciliation after a burst of recycled turns. Don't walk each
-      // newly added subtree for markers that cannot be painted mid-scroll.
-      if(scrolled && change.type==='childList' && composer?.isConnected &&
-          change.target.closest?.('[data-app-action-timeline-scroll]') &&
-          !composer.contains(change.target) && !change.target.closest('[data-thread-scroll-footer]')){
-        pendingScan=rimDirty=true;
-        const turn=change.target.closest('[data-turn-transcript]');
-        if(config.longChat && !turn)historyWindow.dirty();
-        if(preferences.continuousMotion){
-          const current=tasks.turn;
-          // Only inspect direct markers. Recycled rows can contain many
-          // thousands of descendants, most of them unrelated to this task.
-          if(current && !current.isConnected)scheduleTask();
-          else if(!turn || turn===current){
-            const selector=turn ? turnSignals : '[data-talvt-turn-state="in_progress"]';
-            for(const node of change.addedNodes){
-              if(node.nodeType===1 && node.matches(selector)){scheduleTask();break;}
-            }
+      const {target,attributeName:attr,addedNodes:add,removedNodes:drop}=change;
+      // A simple text replacement cannot insert new controls. Dedicated
+      // activity slots are observed separately by the task reader.
+      if(!attr && add.length<=1 && drop.length<=1 && add[0]?.nodeType!==1 && drop[0]?.nodeType!==1)continue;
+      if(!details && (attr==='data-tool-kind' || attr==='data-test-status' || attr==='data-changed-file-count'))continue;
+      if(attr?.startsWith('data-app-action-sidebar-thread-')){
+        if(attr==='data-app-action-sidebar-thread-selected' || target.matches(taskRow)){
+          controls.turnChanged();
+          if(tasks.active)scheduleTask();
+        }
+        continue;
+      }
+      if(drop.length)controls.checkView();
+      // The host keeps inactive pages and virtualized lists in the tree.
+      // Never traverse them for foreground turn metrics or presentation.
+      if(target.closest?.(sidebarSurface)){
+        // React can replace the selected row in a single DOM operation.
+        // Examine each replacement locally, never the full navigation tree.
+        if(!attr && [...add,...drop].some(el=>el.nodeType===1 && inside(el,taskRow))){
+          controls.turnChanged();
+          if(tasks.active)scheduleTask();
+        }
+        continue;
+      }
+      if(target.closest?.(ownDecoration) ||
+         (attr!=='data-app-shell-active-page' && target.closest?.('[data-app-shell-active-page="false"]')))continue;
+      if(attr==='data-tab-id' || attr==='data-work-side-chat'){
+        if(target.matches(tabSelector) || attr==='data-work-side-chat'){
+          for(const [root,side] of sides)if(target===root || target.contains(root))side.controls.turnChanged();
+          scheduleScan();
+        }
+        continue;
+      }
+      const sideRoot=target.closest?.(sideChatSurface);
+      if(sideRoot){
+        const side=sides.get(sideRoot);
+        if(attr==='hidden' || attr==='inert' || attr==='aria-hidden' || attr==='data-app-shell-active-page' ||
+          attr==='data-composer-placement'){
+          if(side && inside(target,taskKeyNode))side.controls.turnChanged();
+          if(target===sideRoot || (side && target.contains(side.box)) || inside(target,composerSel))scheduleScan();
+        }else if(attr==='data-turn-id' || attr==='data-content-search-turn-key')side?.controls.turnChanged();
+        else if(!attr){
+          if(drop.length){
+            side?.controls.checkView();
+            if(side && (!side.box.isConnected || (side.light && !side.light.isConnected) ||
+               (side.box.contains(target) && !side.box.querySelector('.ProseMirror,[contenteditable="true"],textarea'))))scheduleScan();
+          }
+          for(const node of add){
+            if(node.nodeType!==1 || node.matches('canvas,'+ownDecoration+',.cp-glass-light'))continue;
+            if(inside(node,composerSel) || (!side && target.closest?.(composerSel) && inside(node,'.ProseMirror,[contenteditable="true"],textarea')))scheduleScan();
+            else if(side && !side.box.contains(node) && inside(node,taskKeyNode))side.controls.turnChanged();
           }
         }
         continue;
       }
-      if (change.type === 'attributes') {
-        if(change.attributeName==='data-app-shell-active-page'){
+      if(!attr && scrolled && composer?.isConnected && target.closest?.('[data-app-action-timeline-scroll]') &&
+          !composer.contains(target) && !target.closest('[data-thread-scroll-footer]')){
+        pendingScan=rimDirty=true;
+        if(config.longChat && !target.closest('[data-turn-transcript]'))historyWindow.dirty();
+        if(tasks.affectsTask(change))scheduleTask();
+        continue;
+      }
+      if(attr) {
+        if(attr==='hidden' || attr==='inert' || attr==='aria-hidden'){
+          if(target===host)continue;
+          if(inside(target,taskKeyNode))controls.turnChanged();
+          if(config.longChat && inside(target,'[data-turn-transcript]'))historyWindow.dirty();
+          if((composer && target.contains(composer)) || inside(target,composerSel+','+sideChatSurface))scheduleScan();
+          else if(inside(target,nativeTurn+','+taskApprovalNode+','+taskControls+',[data-turn-transcript]'))scheduleTask();
+          continue;
+        }
+        if(attr==='data-content-search-turn-key' || attr==='data-turn-id' || attr==='data-app-shell-active-page')controls.turnChanged();
+        if(attr==='data-app-shell-active-page'){
           endScroll();
           historyWindow.dirty();
           dock?.schedulePosition();
         }
-        if (change.attributeName==='data-app-shell-active-page' || change.attributeName==='data-composer-placement') scheduleScan();
-        else if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
-            (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleTask();
+        if(attr==='data-app-shell-active-page' || attr==='data-composer-placement' ||
+           attr==='data-composer-rail-placement' || attr==='data-app-shell-workspace-layout')scheduleScan();
+        else if(attr!=='aria-label' || (details && tasks.active && target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) ||
+          (composer?.contains(target) && (target.matches(taskControls) || (tasks.active && target.matches('button')))))scheduleTask();
         continue;
       }
-      if(config.longChat && pane && change.removedNodes.length && !change.target.closest?.('[data-turn-transcript],'+composerSel)) {
-        for(const node of change.removedNodes) if(node.nodeType===1 &&
-            (node.hasAttribute('data-turn-transcript') || node.querySelector('[data-turn-transcript]'))) {
-          historyWindow.dirty();scheduleScan();break;
+      if(composer && !composer.isConnected)scheduleScan();
+      if(drop.length && sides.size)for(const [panel,side] of sides)if(!panel.isConnected || !side.box.isConnected)scheduleScan();
+      const inComposer=composer?.contains(target);
+      for(const node of drop){
+        if(node.nodeType!==1 || node.matches(ownDecoration+',canvas'))continue;
+        if(config.longChat && pane && !inComposer && !target.closest?.('[data-turn-transcript]') && inside(node,'[data-turn-transcript]')){
+          historyWindow.dirty();scheduleScan();
         }
+        if((inComposer && inside(node,taskControls)) || (tasks.active && inside(node,removed)))scheduleTask();
       }
-      if(streaming && (change.target.closest?.('[data-activity-text-slot]') ||
-        (change.removedNodes.length && [...change.removedNodes].some(n=>n.nodeType===1 && n.matches(taskDetails)))))scheduleTask();
-      const liveControls=scrolled && preferences.continuousMotion && composer?.contains(change.target);
-      if (composer && !composer.isConnected) scheduleScan();
-      else if (change.removedNodes.length && composer?.contains(change.target) &&
-          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl+','+taskApproval) || node.querySelector(stopControl+','+taskApproval)))){
-        if(liveControls)scheduleTask();
-        scheduleScan();
-      }
-      for (const el of change.addedNodes) {
-        if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host') || el.matches(sideChatSurface)) continue;
-        if (el.matches(watchFor) || el.querySelector(watchFor)) {
-          if (el.matches(titlebarSel) || el.querySelector(titlebarSel)) dock?.schedulePosition();
-          if(config.longChat && (el.hasAttribute('data-turn-transcript') || el.querySelector('[data-turn-transcript]')))historyWindow.dirty();
-          if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
-          if(liveControls && (el.matches(stopControl+','+taskApproval) || el.querySelector(stopControl+','+taskApproval)))scheduleTask();
-          scheduleScan();
+      for(const el of add) {
+        if(el.nodeType!==1 || el.matches('canvas,'+ownDecoration+',.cp-glass-light'))continue;
+        if(el.matches(sideChatSurface)){scheduleScan();continue;}
+        if(inside(el,added)) {
+          if(!inComposer && inside(el,taskKeyNode))controls.turnChanged();
+          if(inside(el,titlebarSel))dock?.schedulePosition();
+          if(config.longChat && inside(el,'[data-turn-transcript]'))historyWindow.dirty();
+          if(inside(el,'[data-user-message-bubble]'))rimDirty=true;
+          if(!inside(el,surfaces) || (scrolled && (inComposer || tasks.affectsTask(change))))scheduleTask();
+          else scheduleScan();
         }
-        if (moving() && !config.reduceCodexMotion && !paused() && streaming && count < 4 && el.matches(liveBlock) && pane?.contains(el) && !el.closest('[data-app-shell-active-page="false"]')) {
+        if(moving() && !config.reduceCodexMotion && !paused() && streaming && count<4 && el.matches(liveBlock) && pane?.contains(el) &&
+            !el.closest('[data-app-shell-active-page="false"]')) {
           animate(el,[{opacity:.35,translate:'0 3px'},{opacity:1,translate:'0 0'}],
-            { duration:motion()==='ultra'?300:190, delay:count++ * 22, easing:'cubic-bezier(.22,1,.36,1)' });
+            {duration:motion()==='ultra'?300:190,delay:count++*22,easing:'cubic-bezier(.22,1,.36,1)'});
           wake(480);
         }
       }
     }
   });
   const observe=()=>observer.observe(host, {childList:true,subtree:true,attributes:true,
-    attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status',
-      'data-final-response','data-turn-error','data-response-error','data-tool-kind','data-test-status','data-changed-file-count',
-      'data-talvt-turn-state','data-codex-approval-surface','data-approval-pending','data-approval-request','data-approval-prompt']});
+    attributeFilter:['data-app-shell-active-page','aria-label','hidden','aria-hidden','inert','data-composer-placement','data-composer-rail-placement',
+      'data-app-shell-workspace-layout','data-tab-id','data-work-side-chat',
+      'data-stop-response','data-turn-status','data-final-response','data-turn-error',
+      'data-response-error','data-tool-kind','data-test-status','data-changed-file-count','data-talvt-turn-state',
+      'data-codex-approval-surface','data-approval-pending','data-approval-request','data-approval-prompt',
+      'data-content-search-turn-key','data-turn-id','data-app-action-sidebar-thread-selected',
+      'data-app-action-sidebar-thread-id','data-app-action-sidebar-thread-host-id']});
   observe();
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
@@ -546,11 +749,16 @@ function mountConversation() {
     cancelAnimationFrame(rescanId);rescanId=0;
     endTyping(); clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
     resize.disconnect();observed.clear();observer.disconnect();
+    sideVisibility.disconnect();shells.clear();
     for(const anim of active)anim.cancel();
     if(sleeping && !disposed)feedback.suspend();else feedback.clear();
+    for(const panel of sides.keys())dropSide(panel);
+    host?.querySelectorAll('['+sideData+']').forEach(clearSideClone);
+    menus.clear();
     controls.destroy();tasks.destroy();glass.destroy();
+    heat?.place(null,null);
     historyWindow.clear();releaseRim();releaseSky();
-    composer=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
+    composer=fieldHost=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
   }
   function refresh() {
     readingClock.apply();
@@ -561,7 +769,7 @@ function mountConversation() {
     if(hidden) {
       if(!sleeping){
         sleeping=true;
-        release();mascot.destroy();caret.destroy();
+        release();mascot.suspend();caret.destroy();
       }
       return;
     }
@@ -575,7 +783,12 @@ function mountConversation() {
     else {syncDrift();scheduleScan();}
   });
   return {
-    apply:refresh, syncMotion, preview:feedback.preview,
+    apply:refresh, syncMotion, syncDrift, preview:feedback.preview,
+    syncControls(){
+      if(sleeping || disposed)return;
+      controls.apply(composer);
+      for(const side of sides.values())side.controls.apply(side.box);
+    },
     tintChanged() { rim?.refreshWpSpec(); sky?.invalidate(); glyphs?.invalidate(); wake(280); },
     destroy(){ readingClock.stop(); release(); },
   };

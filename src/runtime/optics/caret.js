@@ -1,8 +1,10 @@
-/* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
+ * Incorporates the paragraph sizing and CSS zoom fixes by XiGuaOhh,
+ * Codex Prism v0.4.7, with the R6 typing and observer optimizations. */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
  * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
 // Obsidian Prism — FastDOM Smooth Typing Caret Engine
-// Separates measure & mutate phases with zero forced layout reflow.
+// Keep geometry reads together, before overlay writes.
 
 const caretCore = (function (G) {
   'use strict';
@@ -35,6 +37,19 @@ const caretCore = (function (G) {
   const isDecoEl = (n) => !!(isEl(n) && !isBr(n) && (n.getAttribute?.('contenteditable') === 'false' || n.hasAttribute?.('data-lexical-decorator')));
   const txtOf = (n) => n.data ?? n.nodeValue ?? '';
   const isBlankTxt = (n) => ZWSP_RE.test(txtOf(n));
+  // A single trailing break is an empty editor. A second one represents
+  // an actual new line, even if the placeholder attributes haven't cleared.
+  function isEmptyParagraph(row) {
+    if (row?.tagName !== 'P') return false;
+    let br = false;
+    for (let n = row.firstChild; n; n = n.nextSibling) {
+      if (isBr(n) && !br) { br = true; continue; }
+      if (isTxt(n) && isBlankTxt(n)) continue;
+      if (isEl(n) && n.matches('[data-cumberbatch],img.ProseMirror-separator')) continue;
+      return false;
+    }
+    return true;
+  }
   const noEdTxt = (ed) => !(ed.textContent && !ZWSP_RE.test(ed.textContent));
   const cnLen = (n, d = -1) => n?.childNodes?.length ?? d;
   const newWM = () => new WeakMap();
@@ -56,7 +71,7 @@ const caretCore = (function (G) {
     let tm = null, raf = 0, blinkAt = 0, bPend = false, pTyp = false, pRef = false, pScr = false;
     let mE = 1, sE = 1, rE = 1, eL = [], scanAt = 0, lastPruneAt = 0, lastAe = null, boxRo = null, winB = null;
     const mC = newWM(), pS = newWM(), cN = newWM(), sC = newWM(), sO = new Map(), oS = new Set(), lO = new Map(), loS = new Set();
-    let eC = newWM(), rC = newWM(), shellNodes;
+    let eC = newWM(), rC = newWM(), shellNodes, textObserver, watchedLine;
     const isDead = () => dead() || !enab();
     const collectLay = (d, eds, skip) => {
       let out;
@@ -95,7 +110,7 @@ const caretCore = (function (G) {
       if (!el) return;
       const g = rC.get(el), cr = en?.borderBoxSize ? (Array.isArray(en.borderBoxSize) ? en.borderBoxSize[0] : en.borderBoxSize) : en?.contentRect;
       const ew = cr?.inlineSize ?? cr?.width, eh = cr?.blockSize ?? cr?.height;
-      if (g?.r && isNum(ew) && isNum(eh) && M.abs(ew - g.r.width) < 0.5 && M.abs(eh - g.r.height) < 0.5) return;
+      if (g?.r && isNum(ew) && isNum(eh) && M.abs(ew * g.zoom - g.r.width) < 0.5 && M.abs(eh * g.zoom - g.r.height) < 0.5) return;
       const p = el.parentElement, hit = rC.delete(el) | (p ? rC.delete(p) : 0);
       if (hit && !isDead() && eL.some((e) => e === el || e.parentElement === el)) { rE += 1; queue(false); }
     };
@@ -103,16 +118,40 @@ const caretCore = (function (G) {
     const onSc = (ev) => {
       if (isDead()) return;
       const t = ev?.target, d = getDoc(), w = getWin(d);
+      // The stem scrolls with the host. An inner scroller moves just the text.
+      if (t && (t === watchedLine || t === d?.activeElement)) return queue(false, false, false, true);
       if (!t || t === d || t === d?.documentElement || t === d?.body || t === w || eL.some((e) => t === e || t === e.parentElement || t.contains?.(e))) rE += 1;
     };
-    const onRz = () => { if (!isDead()) rE += 1; };
+    const onMetricsChange = () => {
+      if (isDead()) return;
+      // Updating a font or zoom does not require another document-wide scan.
+      mE += 1; rE += 1; queue(false);
+    };
+    // A fixed-height row can change font or zoom without resizing. Observe
+    // only its own inheritance path while focused. Never watch the transcript,
+    // text mutations or the overlay. Ignore Prism's live paint coordinates.
+    const layoutStyle = value => (value || '').replace(/--(?:ag-p[xy]|orch-p[xy]|cp-[\w-]+|codex-prism-[\w-]+)\s*:[^;]*;?/g, '').trim();
+    const watchLine = line => {
+      if (watchedLine === line || !isFn(G.MutationObserver)) return;
+      watchedLine = line;
+      textObserver ||= new G.MutationObserver(records => {
+        if (records.some(r => r.attributeName !== 'style' ||
+            layoutStyle(r.oldValue) !== layoutStyle(r.target.getAttribute('style')))) onMetricsChange();
+      });
+      textObserver.disconnect();
+      const options = { attributeFilter: ['style','class','dir','data-composer-layout','data-rich-text-layout'], attributeOldValue: true };
+      for (let el = line; el; el = el.parentElement) textObserver.observe(el, options);
+    };
     const onGeomDirty = () => { if (!isDead()) { invalidateLayout(); queue(false, false, false, true); } };
     const bindW = (d, on) => {
       const w = on ? (!winB && getWin(d)) : winB;
       if (!w) return;
       const m = on ? 'addEventListener' : 'removeEventListener';
-      if (on) { if (w[m]) T(() => { w[m]('scroll', onSc, CAP); w[m]('resize', onRz, CAP); w[m]('codex-prism-composer-geom-dirty', onGeomDirty); winB = w; }); }
-      else { winB = null; T(() => { w[m]?.('scroll', onSc, CAP); w[m]?.('resize', onRz, CAP); w[m]?.('codex-prism-composer-geom-dirty', onGeomDirty); }); }
+      winB = on ? w : null;
+      w[m]?.('scroll', onSc, CAP);
+      w[m]?.('resize', onMetricsChange, CAP);
+      w[m]?.('codex-prism-composer-geom-dirty', onGeomDirty);
+      w.document?.fonts?.[m]?.('loadingdone', onMetricsChange);
     };
     const obsGeo = (el, d, isEd) => {
       if (!el) return;
@@ -150,6 +189,7 @@ const caretCore = (function (G) {
       if (!r && !isEd) return null;
       g = isEd ? { r, cw: el.clientWidth || 0, ch: el.clientHeight || 0, sh: el.scrollHeight || 0, ep: rE, sc, cc, at: now, hit: 0 }
         : { r, cw: el.clientWidth || 0, cl: el.clientLeft || 0, ct: el.clientTop || 0, ep: rE, sc, cc, at: now, hit: 0 };
+      g.zoom = el.currentCSSZoom || 1;
       if (r && r.width > 0 && r.height > 0) rC.set(el, g);
       return g;
     };
@@ -192,6 +232,8 @@ const caretCore = (function (G) {
 
     function teardown() {
       shellNodes = null;
+      textObserver?.disconnect();
+      textObserver = watchedLine = null;
       if (tm) { clearTimeout(tm); tm = null; }
       cAF(); bPend = false; blinkAt = scanAt = lastPruneAt = 0; lastAe = null; pTyp = pRef = pScr = false; eL = []; rE += 1; rC = newWM();
       bindW(null, 0);
@@ -212,36 +254,57 @@ const caretCore = (function (G) {
     function invalidateSelection() { sE += 1; }
     function invalidateLayout() { rC = newWM(); rE += 1; sE += 1; }
 
-    function getMetrics(ed, force) {
+    function getMetrics(ed, range, force) {
+      // A compact composer inherits the toolbar font. Use the paragraph
+      // being edited, even if an inline chip or suggestion uses a larger one.
+      const only = ed.firstElementChild;
+      let line = only;
+      if (only?.tagName !== 'P' || only !== ed.lastElementChild) {
+        const start = range?.startContainer;
+        const parent = isEl(start) ? start : start?.parentElement;
+        const row = parent?.tagName === 'P' ? parent : parent?.closest?.('p');
+        line = row && ed.contains(row) ? row : ed;
+      }
       let rec = mC.get(ed);
-      if (rec && !force && rec[3] === mE) return rec;
+      if (rec && !force && rec.epoch === mE && rec.line === line) return rec;
+      watchLine(line);
       const cs = isFn(getComputedStyle) ? getComputedStyle(ed) : null;
-      const pf = (k, d) => {
-        const value = parseFloat(cs?.[k]);
-        return Number.isFinite(value) ? value : d;
+      const font = line === ed || !isFn(getComputedStyle) ? cs : getComputedStyle(line);
+      const fs = parseFloat(font?.fontSize) || 14;
+      const dh = parseFloat(font?.lineHeight) || fs * 1.5;
+      const zoom = line.currentCSSZoom || 1;
+      rec = {
+        epoch:mE, line, glyph:M.max(8, M.min(fs, dh * .82)) * zoom, lineHeight:dh * zoom,
+        padL:parseFloat(cs?.paddingLeft) || 0, padR:parseFloat(cs?.paddingRight) || 0, padT:parseFloat(cs?.paddingTop) || 0,
+        rtl:font?.direction === 'rtl',
+        inset:((parseFloat(font?.paddingInlineStart) || 0) + (parseFloat(font?.borderInlineStartWidth) || 0)) * zoom,
+        top:((parseFloat(font?.paddingTop) || 0) + (parseFloat(font?.borderTopWidth) || 0)) * zoom,
       };
-      const fs = pf('fontSize', 14), dh = pf('lineHeight', fs * 1.5);
-      const gh = M.max(8, M.min(fs, dh * .82));
-      rec = [pf('paddingLeft', 8), gh, pf('paddingTop', 0) + M.max(0, (dh - gh) / 2), mE, pf('paddingRight', 0), dh];
       mC.set(ed, rec);
       return rec;
     }
 
-    function mBox(doc, ed, ref, hasSel, range, isCol, hR, hCW, hCL, eG) {
-      const edR = eG ? eG.r : rectOf(ed), [padL, gh, emptyTop, , padR, lineHeight] = getMetrics(ed, ref), NO_BOX = { collapsed: false };
-      const edCW = eG ? eG.cw : (ed.clientWidth || 0), edCH = eG ? eG.ch : (ed.clientHeight || 0), edSH = eG ? eG.sh : (ed.scrollHeight || 0);
-      const l0 = edR?.left ?? 0, rEd = edR ? l0 + (edCW || edR.width || edR.right - l0 || 0) : 0;
-      const h0 = hR?.left ?? l0, hL = h0 + (hCL || 0), hW = hCW || hR?.width || (hR ? hR.right - h0 : 0);
-      const rH = (hR || hCW > 0) && hW > 4 ? (hCW ? hL + hCW : h0 + hW) : 0;
-      const r0 = rEd > 0 && rH > 0 ? M.min(rEd, rH) : rEd || rH, lB = hR && hW > 4 ? M.max(l0, hL) : l0;
+    function mBox(doc, ed, ref, hasSel, range, isCol, hG, eG) {
+      const NO_BOX = { collapsed: false };
+      if (!isCol || !hG?.r || !eG?.r) return NO_BOX;
+      // Work in viewport pixels like Range.getClientRects(). The paragraph,
+      // editable and host may each have a different cumulative CSS zoom.
+      const metrics = getMetrics(ed, range, ref);
+      const { glyph:gh, lineHeight } = metrics;
+      const { r:edR, zoom, ch:edCH, sh:edSH } = eG;
+      const padR = metrics.padR * zoom;
+      const l0 = edR.left, rEd = l0 + (eG.cw * zoom || edR.width);
+      const hL = hG.r.left + hG.cl * hG.zoom, hW = hG.cw * hG.zoom || hG.r.width;
+      const rH = hW > 4 ? hL + hW : 0;
+      const r0 = rEd > 0 && rH > 0 ? M.min(rEd, rH) : rEd || rH, lB = hW > 4 ? M.max(l0, hL) : l0;
       const mkB = (left, top, height) => {
         // A DOM range or <br> can span the 40px placeholder or inline media.
         // Centre one font-sized stem in the first line, never in the full box.
         top += M.max(0, (M.min(height || gh, lineHeight) - gh) / 2);
         height = gh;
         if (edSH > edCH + 2 && edR.height > 0 && (top < edR.top - 4 || top + height > edR.bottom + 6)) return NO_BOX;
-        if (r0 > lB + 4) left = M.max(lB, M.min(left, r0 - padR - 2));
-        return { collapsed: true, left, top, height };
+        if (r0 > lB + 4) left = M.max(lB, M.min(left, r0 - padR - 2 * hG.zoom));
+        return { collapsed: true, left, top, height, lineHeight };
       };
       const mkR = (r, l) => mkB(l ?? r.left, r.top, r.height);
       const saveP = (r) => { if (r && r.height > 0 && r.height < 36 && edR.height > 0) eC.set(ed, [r.left - edR.left, r.top - edR.top, r.height, mE]); };
@@ -305,20 +368,15 @@ const caretCore = (function (G) {
       // suggestion. The selection may sit on either side of that widget.
       // Its bounds and its text are not the user's insertion point.
       const row = ed.firstChild;
-      if (isCol && isEl(row) && row === ed.lastChild && row.matches('p[data-placeholder],p.placeholder,p[data-empty-paragraph="true"]')) {
-        const empty = [...row.childNodes].every(n => isBr(n) || (isTxt(n) && isBlankTxt(n)) ||
-          (isEl(n) && n.matches('[data-cumberbatch],img.ProseMirror-separator')));
-        if (empty) {
-          const line = rectOf(row);
-          if (line?.width > 0) {
-            const start = getComputedStyle(row).direction === 'rtl' ? line.right - 2 : line.left;
-            return { ...mkB(start, line.top, lineHeight), emptyHint: true };
-          }
+      if (row === ed.lastChild && isEmptyParagraph(row)) {
+        const line = rectOf(row);
+        if (line?.width > 0) {
+          const start = metrics.rtl ? line.right - metrics.inset - 2 * hG.zoom : line.left + metrics.inset;
+          return { ...mkB(start, line.top + metrics.top, lineHeight), emptyHint: true };
         }
       }
 
       if (hasSel) {
-        if (!isCol) return NO_BOX;
         if (range && ed.contains?.(range.startContainer)) {
           const sc = range.startContainer, so = range.startOffset, scE = isEl(sc), scn = scE ? sc.childNodes : null;
           const chip = (scE ? sc : sc?.parentElement || sc?.parentNode)?.closest?.('[contenteditable="false"],[data-lexical-decorator]');
@@ -367,7 +425,8 @@ const caretCore = (function (G) {
 
       if (hasC(ed)) return NO_BOX;
       const c = eC.get(ed);
-      return c && c[3] === mE ? mkB(edR.left + c[0], edR.top + c[1], c[2]) : mkB(edR.left + padL, edR.top + emptyTop, gh);
+      return c && c[3] === mE ? mkB(edR.left + c[0], edR.top + c[1], c[2]) :
+        mkB(edR.left + metrics.padL * zoom, edR.top + metrics.padT * zoom, lineHeight);
     }
 
     function resEd(doc, ae, ref) {
@@ -405,7 +464,6 @@ const caretCore = (function (G) {
           if (ed.hasAttribute?.(A_CARET) || vis) list.push([ed, host]);
           continue;
         }
-        let scO = false;
         const rc = sel?.rangeCount || 0, r0 = rc && isFn(sel.getRangeAt) ? sel.getRangeAt(0) : null;
         const col = r0?.collapsed ?? (rc ? !!sel.isCollapsed : true);
         const fn = r0?.endContainer ?? (rc ? sel.focusNode : null);
@@ -423,12 +481,12 @@ const caretCore = (function (G) {
         const same = !ref && !!pv && (ed.hasAttribute?.(A_CARET) || pv[4]) && pv[0] === sig && pv[1] === fn && pv[2] === pn;
         if (same && !chkS) continue;
         const hsl = host.scrollLeft || 0, hst = host.scrollTop || 0, scK = `${ed.scrollLeft || 0},${ed.scrollTop || 0},${hsl},${hst}`;
-        if (same) { if (pv[3] === scK) continue; scO = true; }
+        const scO = pv && pv[3] !== scK;
+        if (same && !scO) continue;
         const cK = `${cc}:${fpL}:${gpL}`, now = pNow();
         let hG = rc > 0 && !col ? null : readGeo(host, doc, ref, scK, cK, 0, now);
         let eG = rc > 0 && !col ? null : readGeo(ed, doc, ref, scK, cK, 1, now);
-        let hR = hG ? hG.r : null, hCL = hG ? hG.cl : 0;
-        let ms = mBox(doc, ed, ref, rc > 0, r0, col, hR, hG ? hG.cw : 0, hCL, eG);
+        let ms = mBox(doc, ed, ref, rc > 0, r0, col, hG, eG);
         if (!ref && (hG?.hit || eG?.hit)) {
           const er = eG?.r, mc = ms?.collapsed;
           const oob = mc && er && (ms.left < er.left - 4 || ms.left > er.right + 4 || ms.top < er.top - 4 || ms.top > er.bottom + 6);
@@ -437,22 +495,20 @@ const caretCore = (function (G) {
             rE += 1; sig = mkSig();
             hG = readGeo(host, doc, true, scK, cK, 0, now);
             eG = readGeo(ed, doc, true, scK, cK, 1, now);
-            hR = hG ? hG.r : null; hCL = hG ? hG.cl : 0;
-            ms = mBox(doc, ed, ref, rc > 0, r0, col, hR, hG ? hG.cw : 0, hCL, eG);
+            ms = mBox(doc, ed, ref, rc > 0, r0, col, hG, eG);
           }
         }
-        const eHR = ms?.collapsed ? hR : null;
-        sC.set(ed, [sig, fn, pn, scK, !(ms?.collapsed && eHR), ms?.collapsed ? ms.left : NaN, ms?.collapsed ? ms.top : NaN]);
+        sC.set(ed, [sig, fn, pn, scK, !ms.collapsed, ms.collapsed ? ms.left : NaN, ms.collapsed ? ms.top : NaN]);
         // The host scrolls independently of the transcript. Reveal only the
         // line being edited, without scrolling ancestors or moving the selection.
         let reveal = null;
-        if (eHR && host.hasAttribute('data-composer-input-layout') && host.scrollHeight > host.clientHeight) {
-          const line = getMetrics(ed, false)[5];
-          const center = ms.top - eHR.top - hG.ct + hst + ms.height / 2;
+        if (ms.collapsed && host.hasAttribute('data-composer-input-layout') && host.scrollHeight > host.clientHeight) {
+          const line = ms.lineHeight / hG.zoom;
+          const center = (ms.top - hG.r.top + ms.height / 2) / hG.zoom - hG.ct + hst;
           if (center + line / 2 > hst + host.clientHeight + .5) reveal = center + line / 2 - host.clientHeight;
           else if (center - line / 2 < hst - .5) reveal = center - line / 2;
         }
-        list.push([ed, host, foc, ms, eHR, hCL, hG ? hG.ct : 0, hsl, hst, ms?.emptyHint || qEmp(ed, fn), scO, reveal]);
+        list.push([ed, host, foc, ms, hG, hsl, hst, ms.emptyHint || qEmp(ed, fn), scO, reveal]);
       }
       return list;
     }
@@ -463,7 +519,7 @@ const caretCore = (function (G) {
       if (!sn?.length || !doc) return;
       gM(() => {
         const dpr = (typeof window < 'u' && +window.devicePixelRatio) || 1;
-        for (const [ed, host, foc, ms, hR, cl, ct, sl, st, emp, scO, reveal] of sn) {
+        for (const [ed, host, foc, ms, hG, sl, st, emp, scO, reveal] of sn) {
           sA(host, A_HOST, '1');
           let ctN = cN.get(host);
           if (!ctN || ctN.parentElement !== host) ctN = host.querySelector(S_CARET);
@@ -475,25 +531,29 @@ const caretCore = (function (G) {
             host.appendChild(ctN);
           }
           cN.set(host, ctN);
-          if (!foc || !ms?.collapsed || !hR) { rmAttr(ctN, A_VIS); rmAttr(ed, A_CARET); continue; }
-          if (isT && reveal != null) host.scrollTop = Math.max(0, Math.round(reveal));
-          const x = snapDevicePx(ms.left - hR.left - cl + sl, dpr);
-          const y = snapDevicePx(ms.top - hR.top - ct + st, dpr);
-          const h = snapDevicePx(ms.height, dpr);
+          if (!foc || !ms?.collapsed) { rmAttr(ctN, A_VIS); rmAttr(ed, A_CARET); continue; }
+          if (isT && reveal != null) host.scrollTop = Math.max(0, reveal);
+          // Convert viewport deltas once. Scroll offsets and client borders
+          // are already in host units. Snap to physical pixels after scaling.
+          const { r, zoom, cl, ct } = hG;
+          const x = snapDevicePx((ms.left - r.left) / zoom - cl + sl, dpr * zoom);
+          const y = snapDevicePx((ms.top - r.top) / zoom - ct + st, dpr * zoom);
+          const h = snapDevicePx(ms.height / zoom, dpr * zoom);
           const pv = pS.get(ctN), cs = ctN.style, tr = `translate3d(${x}px, ${y}px, 0)`, hs = `${h}px`;
           const mv = !pv || pv[0] !== x || pv[1] !== y;
           // Snap across lines, mouse jumps and large deletions. Animating this
           // distance makes a cursor streak across the entire composer.
           const jump = pv && (M.abs(pv[1] - y) > h * .6 || M.abs(pv[0] - x) > 72);
+          // The compact desktop frame gives all children height:100%!important.
+          if (!pv || pv[2] !== h) cs.setProperty('height', hs, 'important');
           if (ctN.getAttribute(A_VIS) !== '1' || (pv && !pv[3] && emp) || scO || jump) {
-            cs.transition = 'none'; cs.transform = tr; cs.height = hs;
+            cs.transition = 'none'; cs.transform = tr;
             if (!rAF(() => { if (ctN.isConnected) cs.transition = ''; })) cs.transition = '';
           } else {
             if (mv) {
               cs.transform = tr;
               if (isT && cs.transition !== 'none') onTypingGlide?.();
             }
-            if (!pv || pv[2] !== h) cs.height = hs;
           }
           pS.set(ctN, [x, y, h, emp]);
           sA(ctN, A_VIS, '1');

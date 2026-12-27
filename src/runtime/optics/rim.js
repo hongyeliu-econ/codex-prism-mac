@@ -1,3 +1,5 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
  * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
 // Obsidian Prism — 300Hz GPU Canvas Prism Rim Module (prism-rim-canvas.js)
@@ -34,9 +36,32 @@ const rimCore = (function (root) {
   function createPrismRimCanvasController({
     isDestroyed: dead, isDarkTheme: isDk, motionReduced: mRed, getMinFrameGapMs: gGap, getAmbientIntensity: gAmb, getAccentTone: gAcc,
     canMountRealCanvas: canCv, setAttrIfChanged: sA, runGuardedMut: gM, getActiveCrystalTrack: gTrk, setCrystalPointerClient: sCrys,
-    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended, getBubbles, getActiveBox,
+    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended, getBubbles, getActiveBox, getSideBoxes,
   }) {
     const ptr = { x: -9999, y: -9999 };
+    let sideTarget;
+    function sideMoved(box){
+      // Only coordinates changed. Keep the current canvases, bubble list
+      // and observers. The glint uses the same refreshed rect as the rim.
+      rstD();
+      if(sideTarget!==box || isSuspended?.() || !canDraw())return;
+      wake();
+      return {clientX:ptr.x,clientY:ptr.y};
+    }
+    function forgetSide(box){
+      // A picker or IME hold can defer the next normal reconciliation.
+      if(isSuspended?.())pruneDet(getTrk());
+      if(sideTarget!==box)return;
+      sideTarget=undefined;
+      ptr.x=ptr.y=-9999;
+      rstP();
+    }
+    function activeBoxes(){
+      if(!getSideBoxes)return qsa(`[${PB}="1"]`);
+      const boxes=getSideBoxes(),main=getActiveBox?.();
+      if(main)boxes.unshift(main);
+      return boxes;
+    }
     let raf = 0, idleT = 0, drawAt = 0, pD = true, cacheAt = 0, rectAt = 0, brSig = '', wpPend = 0, dpx = -9999, dpy = -9999;
     let pB = [], oE = null, boxRo = null, spIoI = null, cSig = '0', wpSpec = null, wpSig = '';
     const obsSet = new Set(), layObsSet = new Set(), trkCvs = new Set(), spObs = new Set(), spVis = new Map(), spOn = new Set();
@@ -169,7 +194,7 @@ const rimCore = (function (root) {
       const d = getDoc();
       if (!d || !isFn(d.querySelectorAll)) return;
       const keepHost = (h) => !dis(h) && (isP(h) || h === trk);
-      if (!fullScan || getActiveBox?.()) { for (const cv of [...trkCvs]) if (dis(cv) || !keepHost(cv.parentElement)) rmCv(cv); return; }
+      if (!fullScan || getSideBoxes || getActiveBox?.()) { for (const cv of [...trkCvs]) if (dis(cv) || !keepHost(cv.parentElement)) rmCv(cv); return; }
       for (const cv of [...trkCvs]) if (dis(cv)) trkCvs.delete(cv);
       qsa(CV_S).forEach((cv) => { if (!keepHost(cv.parentElement)) rmCv(cv); else trkCvs.add(cv); });
       qsa(`[${CV_A}]`).forEach((h) => { if (!keepHost(h) || !h.querySelector?.(CV_S)) ra(h, CV_A); });
@@ -224,8 +249,9 @@ const rimCore = (function (root) {
 
     const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1) => {
       if (dragOff()) return true;
-      if (!e || !e.ctx || !e.cv || !e.rect) return false;
+      if (!e || !e.ctx || !e.cv) return false;
       if (!active || amb <= 0.001) { clrEnt(e); return true; }
+      if (!e.rect) return false;
       const isM = !!e.mm, isRB = !isM && !!e.rb, isRT = !isM && !!e.rt, ip = e.ip || 0, sbR = isRB && !ip, wpA = wpOn(), actWp = wpA ? wpSpec : null;
       const effA = mx(0, mn(1, amb * (!isM && toneKey === 'mono' ? (actWp ? 0.96 : 0.58) : 1)));
       if (!isRB && !isRT) {
@@ -244,7 +270,7 @@ const rimCore = (function (root) {
       const dpr = mn(winOf()?.devicePixelRatio || G.devicePixelRatio || 1, dprCap);
       const w = mx(4, rn((e.rect.width + ip) * dpr));
       const h = mx(4, rn((e.rect.height + ip) * dpr));
-      const cssR = e.br >= 0 ? e.br : 10, dk = dark ? 1 : 0;
+      const cssR = (e.br >= 0 ? e.br : 10) * (e.zoom || 1), dk = dark ? 1 : 0;
       const wpFb = dark && !actWp && wpA;
       const tkK = `${dk}|${toneKey}|${actWp ? wpSig : (wpFb ? 1 : '')}`;
       const sig = `${w}|${h}|${radius}|${isM ? `${dk}|m|` : tkK}|${isRB ? 'b' : isRT ? 't' : ''}|${effA.toFixed(3)}|${cssR}|${ip}`;
@@ -422,14 +448,14 @@ const rimCore = (function (root) {
       if (bSig !== brSig) { brSig = bSig; rstBr(); }
       const sp = scanSp(aRd), ro = ensureRo(), prevM = new Map(), nextObs = new Set(), next = [], bSet = new Set(), bList = [];
       for (const e of pB) prevM.set(e.box, e);
-      const mainBox=getActiveBox?.();
-      for (const b of (mainBox?[mainBox]:qsa(`[${PB}="1"]`))) if ((!spOn.has(b) || sp.des.has(b)) && !bSet.has(b)) { bSet.add(b); bList.push(b); }
+      for (const b of activeBoxes()) if ((!spOn.has(b) || sp.des.has(b)) && !bSet.has(b)) { bSet.add(b); bList.push(b); }
+      if(sideTarget && !bSet.has(sideTarget))forgetSide(sideTarget);
       for (const s of sp.des) if (!bSet.has(s)) { bSet.add(s); bList.push(s); }
       const trk = getTrk();
       let nextO = null;
       const pre = bList.map((box) => {
         const prev = prevM.get(box), br = prev && prev.br >= 0 ? prev.br : (aRd ? readRad(box, 10) : -1);
-        return [box, prev, br, isSk(box, bus) ? null : (sp.rcs.get(box) || (aRd && gbr(box) || null))];
+        return [box, prev, br, isSk(box, bus) ? null : (sp.rcs.get(box) || (aRd && gbr(box) || null)), aRd ? box.currentCSSZoom || 1 : 1];
       });
       const oRect = trk && aRd && !isSk(trk, bus) && gbr(trk) || null;
       const mkEntry = (box, rect, prev, ip, br, mm, rb, rt) => {
@@ -439,11 +465,13 @@ const rimCore = (function (root) {
       };
       gM(() => {
         if (sp.ps.length || spOn.size || spObs.size || visOffs.size) applySp(sp.ps, sp.des);
-        for (const [box, prev, br, rect] of pre) {
+        for (const [box, prev, br, rect, zoom] of pre) {
           const isHp = !!box.classList?.contains?.('cp-home-panel');
           if (isHp && ga(box, PM) !== '1') sA(box, PM, '1');
           const mM = isHp || ga(box, PM) === '1', rf = mM ? '' : ga(box, RF), isSb = !!box.classList?.contains?.('agy-scroll-bottom');
-          next.push(mkEntry(box, rect, prev, mM || isHp || isSb || box.hasAttribute('data-user-message-bubble') ? 0 : 2, br, mM, rf === 'bottom', rf === 'top'));
+          const entry=mkEntry(box, rect, prev, mM || isHp || isSb || box.hasAttribute('data-user-message-bubble') ? 0 : 2, br, mM, rf === 'bottom', rf === 'top');
+          entry.zoom=zoom;
+          next.push(entry);
         }
         if (trk) nextO = mkEntry(trk, oRect, oE?.box === trk ? oE : null, 0, 999);
         pruneObs(szOffs, obsSet, ro, (el) => nextObs.has(el));
@@ -457,8 +485,13 @@ const rimCore = (function (root) {
       pB = next; oE = nextO; pD = false; cacheAt = now;
     };
     const rdRec = (t) => {
-      const b = busOf(), rd1 = (e) => { if (e && !isSk(e.box, b)) { const r = gbr(e.box); if (r) e.rect = r; } };
+      const b = busOf(), rd1 = (e) => { if (e && !isSk(e.box, b)) { const r = gbr(e.box); if (r) {e.rect = r; e.zoom = e.box.currentCSSZoom || 1;} } };
       for (const e of pB) rd1(e); rd1(oE); rectAt = t || pNow() || 1;
+    };
+    const measuredBox = (box,now) => {
+      if (pD || !rectAt || now-rectAt>=500) return;
+      const entry=pB.find(e=>e.box===box);
+      if (entry?.rect) return entry;
     };
     const flushPtr = (rafNow) => {
       raf = 0;
@@ -478,13 +511,16 @@ const rimCore = (function (root) {
       const dark = isDk(), tk = toneKeyOf(dark);
       let compRim = null;
       const drawEntry = (e, maxR, gradR, vx, vy, minW) => {
-        const r = aRd ? e.rect : null;
+        // Only the pane under the pointer gets a moving rim. In particular
+        // the edge of a narrow Side Chat cannot light the main pet or lens.
+        const side=e.box?.hasAttribute('data-cp-side-composer');
+        const r = aRd && (sideTarget ? e.box===sideTarget : !side) ? e.rect : null;
         let inR = false, lx = -9999, ly = -9999;
         if (r && r.width >= 4 && r.height >= 4 && (!minW || r.width >= minW)) {
           const xl = e.rb || e.rt ? 240 : maxR, yt = e.rb ? 80 : e.rt ? 340 : maxR, yb = e.rb ? 340 : e.rt ? 80 : maxR;
           if (x >= r.left - xl && x <= r.right + xl && y >= r.top - yt && y <= r.bottom + yb) { inR = true; lx = x - r.left; ly = y - r.top; }
         }
-        if (!e.mm && !e.rb && !e.rt && e.box?.hasAttribute?.('data-composer-surface-variant')) {
+        if (!side && !e.mm && !e.rb && !e.rt && e.box?.hasAttribute?.('data-composer-surface-variant')) {
           const st = inR && ab(ly) < 220 ? mn(1, amb * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / 220) : 0;
           if (!compRim || st > compRim.strength) compRim = { localX: lx, strength: st, toneKey: tk, dark };
         }
@@ -507,13 +543,14 @@ const rimCore = (function (root) {
     const inSb = (t, now) => (t && t === sbT && now - sbAt < 120) ? sbR : (sbT = t || null, sbAt = now, sbR = !!T(() => t?.closest?.(SB_SEL)));
     const farRect = (e, d, px0 = ptr.x, py0 = ptr.y) => { const r = e?.rect; return !!(r && !dis(e.box) && (r.width < 4 || r.height < 4 || px0 < r.left - d || px0 > r.right + d || py0 < r.top - d || py0 > r.bottom + d)); };
     const farAll = (px0 = ptr.x, py0 = ptr.y) => rectAt > 0 && pB.every((e) => e.cl && farRect(e, 360, px0, py0)) && (!oE || (oE.cl && farRect(oE, 200, px0, py0)));
-    const onPointerMove = (ev) => {
+    const onPointerMove = (ev,side) => {
       if (dead() || isWB()) return;
+      if(sideTarget!==side){sideTarget=side;rstP();}
       const x = +ev.clientX, y = +ev.clientY;
       ptr.x = x; ptr.y = y;
       if (dragOff()) { pD = true; return; }
       const now = pNow(), rimOn = isRimOn();
-      if (inSb(ev?.target, now)) { ptr.x = ptr.y = -9999; rstP(); if (rimOn && hasLitRim()) schedRaf(); else clrRaf(); onAct?.(now); return; }
+      if (!side && inSb(ev?.target, now)) { ptr.x = ptr.y = -9999; rstP(); if (rimOn && hasLitRim()) schedRaf(); else clrRaf(); onAct?.(now); return; }
       if (rimOn && !raf) {
         if (!pD && dpx > -9000 && ab(x - dpx) < 0.5 && ab(y - dpy) < 0.5) { onAct?.(now); return; }
         const idleBoxes = !pD && !hasLitRim() && ((pB.length > 0 && farAll(x, y)) || (!pB.length && !oE && !getTrk() && cacheAt > 0 && now - cacheAt < 2500));
@@ -521,7 +558,13 @@ const rimCore = (function (root) {
       }
       onAct?.(now);
     };
-    const onLeave = alive(() => { if (!isWB()) { ptr.x = ptr.y = -9999; rstP(); schedRaf(); } });
+    const onLeave = alive(() => {
+      ptr.x = ptr.y = -9999; sideTarget=undefined; rstP();
+      if (!hasLitRim()) { clrRaf(); return; }
+      if (isSuspended?.() || isWB()) {
+        clrRaf(); pB.forEach(clrEnt); clrEnt(oE); emitComp(null); armIdle();
+      } else schedRaf();
+    });
     const onVis = alive(() => { if (isH()) hidRim(); else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; rstP(); schedRaf(); } });
     const onWinBlur = alive(offRim), syncBusRects = alive(() => { if (canDraw() && !rectAt) rdRec(); });
     const ancOf = (a, b) => { if (!a || !b) return false; if (isFn(a.contains)) return a.contains(b); for (let c = b; c; c = c.parentElement) if (c === a) return true; return false; };
@@ -560,19 +603,29 @@ const rimCore = (function (root) {
     const clrSb = () => { sbT = null; sbAt = 0; }, discObs = (o) => { if (o) T(() => o.disconnect()); return null; };
     const offOrHide = () => (isH() ? (hidRim(), 1) : !isRimOn() ? (gM(() => { prOrp(0); offRim(); }), 1) : 0);
     const invalidateMetrics = () => { rstD(1); rstBr(); readWpSpec(); if (!dead()) gM(() => { prOrp(); if (isH()) hidRim(); else if (!isRimOn()) offRim(); else wake(); }); };
-    const mountMissing = () => { let n = 0; const mainBox=getActiveBox?.(); for (const b of (mainBox?[mainBox,...spOn]:qsa(`[${PB}="1"]`))) if (!dis(b) && ga(b, CV_A) !== '1') { ensureCv(b); n = 1; } return n; };
-    const mountNewBoxes = () => { rstD(1); if (!dead() && !offOrHide()) gM(() => { prOrp(0); mountMissing(); if (!isWB() && !dragOff() && (ptrIn() || hasLitRim())) { drawAt = 0; schedRaf(); } }); };
-    const rescanNow = () => { rstD(1); clrSb(); readWpSpec(); if (!dead() && !offOrHide()) { const now = pNow(); rfBox(now, ptrIn()); rectAt = ptrIn() ? now : 0; wake(); } };
+    const mountMissing = () => { let n = 0; for (const b of [...activeBoxes(),...spOn]) if (!dis(b) && ga(b, CV_A) !== '1') { ensureCv(b); n = 1; } return n; };
+    const rescanNow = () => {
+      rstD(1); clrSb(); readWpSpec();
+      if (dead() || offOrHide()) return;
+      const now = pNow(), inside = ptrIn();
+      // rfBox mounts missing canvases and reconciles observers. Keep that
+      // geometry for the next paint, including the final clear on pointerleave.
+      rfBox(now, inside);
+      rectAt = inside ? now : 0;
+      if (!isWB() && !dragOff() && (inside || hasLitRim())) { drawAt = 0; schedRaf(); }
+    };
     const markDirty = (deferRaf) => { pD = true; rectAt = 0; clrSb(); rstBr(); rstP(); if (dead()) return; if (deferRaf && raf) { clrRaf(); schedRaf(); } syncSp(0); gM(() => { prOrp(0); if (!isRimOn()) return offRim(); if (!deferRaf && canDraw() && mountMissing()) { rectAt = drawAt = 0; schedRaf(); } }); };
     const teardown = () => {
-      clrRaf(); emitComp(null); bindEv('removeEventListener'); shrinkRims(1); trkCvs.clear(); clrSb(); rectAt = 0;
+      clrRaf(); emitComp(null); bindEv('removeEventListener'); shrinkRims(1);
+      for (const cv of trkCvs) rmCv(cv);
+      sideTarget=undefined; clrSb(); rectAt = 0;
       clrOffs(szOffs); clrOffs(laySzOffs); boxRo = discObs(boxRo); obsSet.clear(); layObsSet.clear();
       clrOffs(visOffs); spIoI = discObs(spIoI); spObs.clear(); spVis.clear();
       for (const s of spOn) T(() => { ra(s, PB); ra(s, PM); }); spOn.clear();
       const d = getDoc(); if (d) { qsa(CV_S).forEach?.((n) => n.remove?.()); qsa(`[${CV_A}]`).forEach?.((e) => ra(e, CV_A)); }
       pB = []; oE = wpSpec = null; wpSig = ''; wpPend = 0; rstP();
     };
-    return { onPointerMove, cancelPendingRaf: clrRaf, pauseForOverlay: () => { if (!dead() && isWB()) offRim(); }, teardown, markDirty, invalidateMetrics, invalidateGeometry, mountNewBoxes, rescanNow, refreshWpSpec: onWpVars, getLastPointerPos: () => ptr };
+    return { onPointerMove, onLeave, measuredBox, sideMoved, forgetSide, cancelPendingRaf: clrRaf, pauseForOverlay: () => { if (!dead() && isWB()) offRim(); }, teardown, markDirty, invalidateMetrics, invalidateGeometry, rescanNow, refreshWpSpec: onWpVars, getLastPointerPos: () => ptr };
   }
   return { createPrismRimCanvasController };
 })(window);

@@ -1,4 +1,4 @@
-/* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
  * Licensed under GPL-3.0-only
  */
@@ -17,6 +17,7 @@
     let objectUrl = null;
     let spectrumTracks = null, reading = false;
     let stream = null, capped = null;
+    let portrait = null, zeroBlur = false;
     let currentKind = 'none';
     let currentFile = '';
     let pauseOnBlur = true, scrolling = false, typing = false;
@@ -86,7 +87,67 @@
       stream?.rate(low);
       if (!low || stream || mediaEl?.tagName !== 'VIDEO') {
         capped?.dispose(); capped=null;
-      } else capped ||= capImportedVideo(mediaEl);
+      } else capped ||= capImportedVideo(mediaEl,portrait?.active);
+    }
+
+    function fitChanged() {
+      releaseFrame?.();
+      // Only the optional reading canvas needs a new sampling size.
+      // Keep the same decoder, playhead, playback policy and idle deadline.
+      if (capped && config.wallpaper.fit!=='contain') {
+        capped.dispose(); capped=null;
+        syncReading();
+      }
+    }
+
+    function clearPortrait() {
+      if (!portrait) return;
+      const previous=portrait;
+      portrait=null;
+      previous.cancel?.();
+      if (!previous.active) return;
+      layer.removeAttribute('data-cp-portrait');
+      for (const key of ['ratio','nw','ne','sw','se']) layer.style.removeProperty('--cp-wp-'+key);
+      fitChanged();
+    }
+
+    // Limit detection to imports. CSS handles all window sizes without
+    // resize listeners, layout reads, another image or another video player.
+    function syncPortrait(wp=config.wallpaper) {
+      if (destroyed || !activeEnabled || !mediaEl || !objectUrl || wp.scene ||
+          currentFile===catalogs.spectrum.file || typeof preferences==='undefined' ||
+          !preferences.portraitFit) return clearPortrait();
+      const position=wp.position || 'center';
+      if (portrait?.url===objectUrl) {
+        if (portrait.position!==position) {
+          portrait.position=position;
+          if (portrait.active) layer.setAttribute('data-cp-portrait',position);
+        }
+        return;
+      }
+      clearPortrait();
+      const node=mediaEl, video=node.tagName==='VIDEO', ready=video?'loadeddata':'load';
+      const state=portrait={url:objectUrl,position,active:false};
+      function classify() {
+        // The previous source's dimensions can linger during a same-tag swap.
+        if (portrait!==state || node.currentSrc!==state.url ||
+            (video ? node.readyState<2 : !node.complete)) return;
+        state.cancel?.();
+        state.cancel=null;
+        const width=video?node.videoWidth:node.naturalWidth;
+        const height=video?node.videoHeight:node.naturalHeight;
+        if (!(width>0 && height>width)) return true;
+        const wash=portraitWash(node,state.url);
+        layer.style.setProperty('--cp-wp-ratio',String(width/height));
+        for (const [key,value] of Object.entries(wash)) layer.style.setProperty('--cp-wp-'+key,value);
+        layer.setAttribute('data-cp-portrait',state.position);
+        state.active=true;
+        fitChanged();
+        return true;
+      }
+      if (classify()) return;
+      node.addEventListener(ready,classify);
+      state.cancel=()=>node.removeEventListener(ready,classify);
     }
 
     function syncVideoPlayback() {
@@ -95,7 +156,7 @@
       const busy = (typing && config.inputPriority) || (scrolling && config.freezeOnScroll);
       const away = (pauseOnBlur || config.blurSaver) && (doc.hidden || !doc.hasFocus());
       if (!activeEnabled || busy || away || (config.deepSleep && doc.hidden)) {
-        try { mediaEl.pause(); } catch {}
+        if (!mediaEl.paused) try { mediaEl.pause(); } catch {}
       } else {
         if (!mediaEl.paused) return syncReading();
         try { Promise.resolve(mediaEl.play()).catch(() => {}); } catch {}
@@ -106,6 +167,11 @@
     listen(doc, 'visibilitychange', syncVideoPlayback);
     listen(win, 'blur', syncVideoPlayback);
     listen(win, 'focus', syncVideoPlayback);
+
+    function syncBlur() {
+      if (zeroBlur) layer.setAttribute('data-cp-zero-blur','');
+      else layer.removeAttribute('data-cp-zero-blur');
+    }
 
     function ensureLayer() {
       if (destroyed) return null;
@@ -123,6 +189,7 @@
       } else {
         dimEl = layer.querySelector('.cp-wp-dim');
       }
+      syncBlur();
       return layer;
     }
 
@@ -135,6 +202,7 @@
     function discardMedia() {
       releaseFrame?.();
       stopStream();
+      clearPortrait();
       if (!mediaEl) return;
       const old=mediaEl;
       mediaEl=null;
@@ -181,12 +249,21 @@
       bubbleAlpha:['bubble-alpha',54], convOverlay:['conv-overlay',18]
     };
     const opticalKeys = Object.keys(optics);
+    let painted=Object.create(null);
+    function paintProperty(name,value) {
+      if (painted[name]===value) return;
+      doc.documentElement.style.setProperty('--codex-prism-'+name,value);
+      painted[name]=value;
+    }
     function paint(wp, keys) {
-      const style = doc.documentElement.style;
       for (const key of keys) {
         const [name, fallback] = optics[key];
         const n = Number(wp[key] ?? fallback);
-        style.setProperty('--codex-prism-' + name, key === 'blur' ? n + 'px' : String(n / 100));
+        paintProperty(name,key==='blur' ? n+'px' : String(n/100));
+        if (key==='blur' && zeroBlur!==(n===0)) {
+          zeroBlur=n===0;
+          if (layer) syncBlur();
+        }
       }
     }
     function preview(changes) {
@@ -204,16 +281,24 @@
       pauseOnBlur = wp.pauseOnBlur !== false;
       const rootEl = doc.documentElement;
 
+      // These seven properties are owned together. A full host style reset
+      // drops fit too. Check one inline value, with no computed style read.
+      if (painted.fit && rootEl.style.getPropertyValue?.('--codex-prism-fit')!==painted.fit) {
+        painted=Object.create(null);
+      }
       paint(wp, opticalKeys);
-      rootEl.style.setProperty('--codex-prism-fit', wp.fit === 'contain' ? 'contain' : 'cover');
-      rootEl.style.setProperty('--codex-prism-pos', wp.position || 'center');
+      paintProperty('fit',wp.fit==='contain'?'contain':'cover');
+      paintProperty('pos',wp.position || 'center');
 
       const useScene = Boolean(wp.scene);
       const ready = currentFile === wp.file && (objectUrl || spectrumTracks) && currentKind !== 'none';
       const spectrum = !useScene && wp.file === catalogs.spectrum.file;
       const showPoster = spectrum && !ready && catalogs.videoPreview;
       activeEnabled = Boolean(cfg.enabled && wp.enabled && (useScene || ready || showPoster));
-      rootEl.setAttribute('data-codex-prism-wallpaper', activeEnabled ? '1' : '0');
+      const flag=activeEnabled?'1':'0';
+      if (rootEl.getAttribute?.('data-codex-prism-wallpaper')!==flag) {
+        rootEl.setAttribute('data-codex-prism-wallpaper',flag);
+      }
 
       if (!activeEnabled) {
         removeLayer();
@@ -255,6 +340,7 @@
         }
         mediaEl.src = useScene ? sceneImage(wp.scene, true) : stream?.url || mediaSrc || nativeSpectrumUrl();
       }
+      syncPortrait(wp);
       syncVideoPlayback();
     }
 
@@ -419,6 +505,7 @@
     return {
       apply,
       preview,
+      syncPortrait,
       setMedia,
       reading(value) { reading=value; syncReading(); },
       caretGlide,

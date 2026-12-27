@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · 2026-12-14 */
 import test from 'node:test';
@@ -142,7 +143,11 @@ test('a local import still transfers in independently decodable slices',async t=
 test('compiled renderer exits without side effects for unsupported windows', () => {
   const {script,version}=compileRuntimeBundle();
   assert.equal(compileRuntimeBundle({accent:'amber',uiFont:'name $$ $&'}).version,version);
-  assert.ok(!script.includes('data-testid='));
+  // The native preview's dismiss area has no equivalent semantic marker.
+  // Limit this fallback to that one selector, exclusively in the stylesheet.
+  const preview=JSON.stringify('[data-testid="image-preview-dismiss-area"]').slice(1,-1);
+  assert.ok(script.includes(preview));
+  assert.ok(!script.replace(preview,'').includes('data-testid='));
   for (const [kind,search,protocol] of [['extension','','app:'],['avatar','','app:'],['pet','','app:'],['electron','?initialRoute=/avatar-overlay','app:'],['electron','','https:']]) {
     const window={};window.top=window;
     vm.runInNewContext(script,{window,document:{documentElement:{dataset:{codexWindowType:kind}}},location:{protocol,host:'-',pathname:'/index.html',search},URLSearchParams});

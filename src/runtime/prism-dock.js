@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* macOS port · modified 2026-12-16 · GPL-3.0-only */
 /* Codex Prism Dock · GPL-3.0-only · 2026-12-14
@@ -328,7 +329,7 @@ function mountPrismDock() {
       text('当前版本无法通过界面热更新安装。热更新只能更换界面，无法替换启动器或后台程序。',
         'This release needs a full install. Live updates can only replace the interface, not the launcher or service.');
     const steps=el('ol','install-steps',
-      el('li','',text('在发布页下载并解压 Codex-Prism-R6-macOS-arm64.zip。','Download and unzip Codex-Prism-R6-macOS-arm64.zip from Releases.')),
+      el('li','',text('在发布页下载并解压 Codex-Prism-R7-macOS-arm64.zip。','Download and unzip Codex-Prism-R7-macOS-arm64.zip from Releases.')),
       el('li','',text('保存工作，按 ⌘Q 完全退出 ChatGPT / Codex。','Save your work and quit ChatGPT / Codex with ⌘Q.')),
       el('li','',text('用新版替换原来的 Codex Prism.app，再从它启动。','Replace the old Codex Prism.app and relaunch it.')));
     const link=el('a','chip primary',text('打开发布页','Open release page'));
@@ -375,7 +376,8 @@ function mountPrismDock() {
   function render(force=false) {
     if (!open || disposed) return;
     if (config.hiddenTabs.includes(activeTab)) activeTab='system';
-    const current=JSON.stringify([activeTab,config,mode(),preferences.reading,preferences.sideChat,preferences.continuousMotion,de.lang,motion(),ui.busy,ui.filter]);
+    const current=JSON.stringify([activeTab,config,mode(),preferences.reading,preferences.sideChat,preferences.continuousMotion,
+      preferences.hideNativeRing,preferences.portraitFit,preferences.threadDrift,heat?.prefs,de.lang,motion(),ui.busy,ui.filter]);
     if (!force && current===lastRender) return;
     lastRender=current;
     const focus=shadow.activeElement?.dataset.focus;
@@ -430,7 +432,7 @@ function mountPrismDock() {
     setAttr(opener,'aria-expanded',open);
     if (!dragging) width(config.dockWidth);
     if (!titlebar?.isConnected) schedulePosition();
-    render(newPreviews && activeTab==='wallpaper');
+    render(newPreviews && (activeTab==='wallpaper' || activeTab==='appearance'));
   }
   function mediaError(reason) {
     clearTimeout(busyTimer); importing=false; ui.busy=false;render();

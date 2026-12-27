@@ -1,4 +1,7 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * The stage is a sibling of the clipped editor, never part of its editable DOM. */
 const petKinds = Object.freeze(['cat','clawd','dragon','whale']);
@@ -14,7 +17,181 @@ function mountMascotCompanion() {
   let previewTimer, preview, live='idle', station='';
   const species = { cat: 'k', clawd: 'c', whale: 'w', dragon: 'd' };
   const camps = { cat: 'gemini', clawd: 'claude', whale: 'deepseek', dragon: 'gpt' };
+  // Only the current composer and live main turn can obstruct the stage.
+  // Keep their element handles between task updates, never their text.
+  const railSelector='[data-composer-rail],[data-composer-rail] [data-composer-rail-item]';
+  const markers='[data-composer-rail],[data-composer-rail-item],[data-composer-utility-rail],[data-user-message-bubble]';
+  let scope, turn, timeline, positionFrame=0, dirty=false, rails=[], prompts=[];
+  const watched=new Set(), transitions=new Set();
+  const size=new ResizeObserver(schedulePlacement);
+  const movement=new MutationObserver(schedulePlacement);
+  function containsMarker(nodes){
+    for(const node of nodes)if(node.nodeType===1 && !node.matches(sideChatSurface) &&
+      (node.matches(markers) || (node.firstElementChild && node.querySelector(markers))))return true;
+    return false;
+  }
+  const tree=new MutationObserver(changes=>{
+    for(const change of changes){
+      if(change.type!=='attributes' && !containsMarker(change.addedNodes) && !containsMarker(change.removedNodes))continue;
+      if(inSideChat(change.target))continue;
+      dirty=true;
+      schedulePlacement();
+      break;
+    }
+  });
+  function schedulePlacement(){
+    if(!positionFrame && (dirty || watched.size))positionFrame=requestAnimationFrame(place);
+  }
+  // The floating footer already reserves the composer height. Add the pet row
+  // at the end of a split transcript only if the reader is following the tail.
+  function clearance(){
+    if(!timeline?.clientHeight)return;
+    const gap=timeline.scrollHeight-timeline.clientHeight-timeline.scrollTop;
+    if(timeline.hasAttribute('data-cp-pet-clearance')){
+      // Removing the 38px reserve too early clamps a small upward scroll.
+      if(gap>40)timeline.removeAttribute('data-cp-pet-clearance');
+    }else if(gap<=1 && Array.from(timeline.firstElementChild?.children || []).some(node=>
+        node.hasAttribute('data-thread-user-message-navigation-content') && !inSideChat(node))){
+      timeline.setAttribute('data-cp-pet-clearance','');
+      if(timeline.scrollHeight-timeline.clientHeight-timeline.scrollTop>1)timeline.scrollTop=timeline.scrollHeight;
+    }
+  }
+  function scrolled(){
+    if(prompts.length && timeline.contains(turn))schedulePlacement();
+  }
+  function bindTimeline(next){
+    if(next===timeline)return;
+    timeline?.removeEventListener('scroll',scrolled);
+    timeline?.removeEventListener('scrollend',clearance);
+    timeline?.removeAttribute('data-cp-pet-clearance');
+    timeline=next;
+    if(!timeline)return;
+    timeline.addEventListener('scroll',scrolled,{passive:true});
+    timeline.addEventListener('scrollend',clearance,{passive:true});
+    clearance();
+  }
+  function clearPlacement(){
+    cancelAnimationFrame(positionFrame);
+    positionFrame=0;dirty=false;
+    tree.disconnect();movement.disconnect();size.disconnect();
+    watched.clear();transitions.clear();
+    bindTimeline(null);
+    scope=turn=null;
+    rails=[];prompts=[];
+    stage?.style.removeProperty('top');
+    stage?.style.removeProperty('visibility');
+  }
+  function refreshMessages(){
+    dirty=false;
+    // Home places a project picker at the top of the stage parent. Even a
+    // transparent part of an actor's hit target can block its first row.
+    const home=anchor.closest('[data-composer-placement="home"]');
+    rails=Array.from(scope.querySelectorAll(home ? railSelector+',[data-composer-utility-rail]' : railSelector))
+      .filter(node=>!inSideChat(node) && !node.closest('[data-composer-rail-placement="below"]'));
+    prompts=Array.from(turn?.querySelectorAll('[data-user-message-bubble]') || []).filter(node=>!inSideChat(node));
+    const next=new Set();
+    // Observe ancestors inside the two small regions too. A wrapper can move
+    // a bubble or rail by transform without resizing the element itself.
+    function track(node,root){
+      for(;node && !next.has(node);node=node.parentElement){
+        next.add(node);
+        if(node===root)break;
+      }
+    }
+    for(const rail of rails)track(rail,scope);
+    for(const prompt of prompts)track(prompt,turn);
+    if(next.size)track(anchor,scope);
+    movement.disconnect();
+    for(const node of watched)if(!next.has(node)){size.unobserve(node);watched.delete(node);}
+    for(const node of next){
+      if(!watched.has(node)){size.observe(node);watched.add(node);}
+      movement.observe(node,{attributeFilter:['style','class','hidden','inert','aria-hidden']});
+    }
+  }
+  function place(){
+    positionFrame=0;
+    if(!stage?.isConnected || !anchor?.isConnected)return;
+    if(dirty)refreshMessages();
+    let top='', hidden=false;
+    if(rails.length || prompts.length){
+      const base=anchor.getBoundingClientRect(), zoom=anchor.currentCSSZoom || 1;
+      const origin=base.top+anchor.clientTop*zoom;
+      // The 84px stage starts at -75px. The bottom 60px hold pets and props.
+      const home=origin+9*zoom, obstacles=[];
+      let bottom=home;
+      function measure(node){
+        if(!node.isConnected || inactiveSurface(node) || node.closest('[inert]') ||
+          getComputedStyle(node).visibility!=='visible')return false;
+        const rect=node.getBoundingClientRect();
+        if(!rect.width || !rect.height)return false;
+        if(rect.right>base.left && rect.left<base.right)obstacles.push(rect);
+        return true;
+      }
+      for(const rail of rails)measure(rail);
+      for(let i=prompts.length-1;i>=0;i--)if(measure(prompts[i]))break;
+      // DOM order may differ from visual order for queued instructions.
+      for(const rect of obstacles.sort((a,b)=>b.top-a.top)){
+        if(rect.top<bottom && rect.bottom>bottom-60*zoom)bottom=rect.top-4*zoom;
+      }
+      if(bottom<home){
+        const height=stage.offsetHeight;
+        hidden=bottom<height*zoom;
+        if(!hidden)top=Math.floor((bottom-origin)/zoom-height)+'px';
+      }
+    }
+    if(stage.style.top!==top)stage.style.top=top;
+    if(hidden!==(stage.style.visibility==='hidden')){
+      stage.style.visibility=hidden?'hidden':'';
+      rig?.park(hidden);
+    }
+    for(const motion of transitions)if(!watched.has(motion.effect?.target) ||
+        motion.playState!=='running')transitions.delete(motion);
+    if(transitions.size)schedulePlacement();
+  }
+  function followMessages(liveTurn){
+    const root=anchor.closest('[data-codex-composer-root],[data-thread-composer-backdrop],[data-thread-find-composer],[data-thread-scroll-footer]') ||
+      anchor.closest('[data-composer-placement="home"]') || anchor;
+    // A page switch can reparent a still-connected editor and its stage.
+    const owner=anchor.closest('[data-thread-scroll-footer]')?.closest('[data-app-action-timeline-scroll]');
+    if(root===scope && liveTurn===turn && timeline===owner)return;
+    bindTimeline(owner);
+    scope=root;turn=liveTurn;
+    tree.disconnect();
+    const options={childList:true,subtree:true,attributeFilter:['data-composer-rail','data-composer-rail-item','data-composer-utility-rail','data-composer-rail-placement','data-composer-placement','data-user-message-bubble']};
+    tree.observe(scope,options);
+    if(turn)tree.observe(turn,options);
+    dirty=true;
+    schedulePlacement();
+  }
+  listen(win,'resize',schedulePlacement);
+  for(const event of ['transitionstart','animationstart','transitionend','animationend','transitioncancel','animationcancel']){
+    listen(doc,event,ev=>{
+      if(!watched.has(ev.target))return;
+      if(event.endsWith('start')){
+        // Follow finite geometry animations only. Idle glow and task spinners
+        // must never start a perpetual requestAnimationFrame loop.
+        for(const motion of ev.target.getAnimations()){
+          if(Number.isFinite(motion.effect?.getComputedTiming().endTime) &&
+            motion.effect.getKeyframes().some(k=>'transform' in k || 'translate' in k || 'top' in k || 'bottom' in k))
+            transitions.add(motion);
+        }
+      }
+      schedulePlacement();
+    },{capture:true});
+  }
+  function suspend(){
+    if(!stage)return;
+    clearPlacement();
+    cancelAnimationFrame(placementFrame);
+    clearTimeout(previewTimer);preview=null;
+    // Retain the team and habitat off-document while releasing pixel buffers.
+    rig?.park(true);
+    stage.remove();
+    anchor.removeAttribute('data-cp-stage-parent');
+  }
   function release() {
+    if(!stage)return;
+    clearPlacement();
     cancelAnimationFrame(placementFrame);
     clearTimeout(previewTimer);
     preview=null; live='idle';station='';
@@ -24,7 +201,7 @@ function mountMascotCompanion() {
     stage = anchor = rig = habitat = null;
   }
   function avoidDock() {
-    if (!stage) return 0;
+    if (!stage?.isConnected) return 0;
     let offset=0;
     if(de.dataset.codexPrismOpen && !de.dataset.codexPrismDocked){
       const rect=stage.getBoundingClientRect();
@@ -77,17 +254,20 @@ function mountMascotCompanion() {
     setAttr(stage,'data-cp-resting',hold?'':null);
     rig.rest(hold);
   }
-  function apply(composer, task, activity, demo=false) {
+  function apply(composer, task, activity, demo=false, liveTurn=null) {
     const pet = config.mascot;
     const target = composer?.parentElement;
-    if (!config.enabled || !pet.enabled || !target) return release();
-    if (anchor !== target || sleepOnIdle !== pet.sleepOnIdle || !stage?.isConnected) {
+    if (!config.enabled || !pet.enabled || !target || inSideChat(target)) return release();
+    if (anchor !== target || sleepOnIdle !== pet.sleepOnIdle || !stage) {
       release();
       anchor = target;
       sleepOnIdle = pet.sleepOnIdle;
       stage = doc.createElement('div');
       stage.id = 'codex-prism-mascot-host';
       stage.className = 'cp-dual-stage';
+    }
+    if(!stage.isConnected){
+      if(scope)clearPlacement();
       // Layout reads can commit the left origin before the rig assigns its
       // home transforms. Give the positions one paint before enabling walks.
       stage.setAttribute('data-cp-placing','');
@@ -96,7 +276,9 @@ function mountMascotCompanion() {
       });
       if (getComputedStyle(anchor).position === 'static') anchor.setAttribute('data-cp-stage-parent', '');
       anchor.append(stage);
+      rig?.park(false);
     }
+    followMessages(inSideChat(liveTurn)?null:liveTurn);
     const nextTask=moving() && pet.taskReactions ? task : 'idle';
     if (live!==nextTask || !moving() || !pet.taskReactions) {
       clearTimeout(previewTimer); preview=null;
@@ -165,11 +347,12 @@ function mountMascotCompanion() {
   listen(doc, 'input', type, { capture:true });
   listen(doc, 'compositionend', type, { capture:true });
   listen(doc, 'click', ev => {
+    if(inSideChat(ev.target))return;
     if (ev.target.closest?.('[data-markdown-copy]')) notify('code-copied');
     if (ev.target.closest?.('[data-model-picker-list] [role="menuitemradio"]:not([aria-checked="true"])')) notify('model-shift');
   }, { capture:true });
   return {
-    apply, rest, scrollHold, notify, avoidDock, previewTask, destroy: release,
+    apply, rest, scrollHold, notify, avoidDock, previewTask, suspend, destroy: release,
     light: rim => rig?.setRimLight(rim),
     play(kind) {
       if (!rig) return false;

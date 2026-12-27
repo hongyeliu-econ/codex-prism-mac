@@ -233,3 +233,28 @@ This fork has an independent distribution and signing policy. Neither OpenAI
 nor the upstream authors publish or endorse this edition. Source and binaries
 are distributed under the GNU General Public License version 3 only, without
 warranty. See LICENSE for the full terms and CHANGELOG.md for the changes.
+
+================================================================================
+Codex Prism for macOS, R7 · Modified 2026-12-27 · GPL-3.0-only
+================================================================================
+
+R7 is a further modification of the above independent R6 edition. The Mac
+launcher, original artwork, Spectrum assets and prior attributions are retained.
+This work draws on Codex Prism by XiGuaOhh, up to v0.4.7
+https://github.com/XiGuaOhh/codex-prism/tree/981e8f1d9e65c40e9e31cce9c1a133fc2cbfb372
+including rendering improvements credited upstream to wmy5555 (#13), companion
+and task layout work by jjj-n (#20), and the upstream renderer test scenarios.
+Original file-level notices and the above port history continue to apply.
+
+R7 contributors revised caret geometry and IME handling, per-turn usage and
+timing, responsive controls, preview and companion placement, split-pane
+effects, theme previews and portal contrast, wallpaper fitting and scheduling.
+R7 adds a local opt-in token calendar and pointer lighting and statistics for
+Side Chat. It also modifies the renderer assembly, application packaging,
+documentation, demonstration images and tests. Full source includes separate
+calendar sources that the build combines into the signed UI's existing slots.
+The fork retains its own publisher pin and distribution channel.
+
+This edition is independent of OpenAI and the upstream authors. It is provided
+without warranty under the GNU General Public License version 3 only. See
+LICENSE and THIRD_PARTY_NOTICES.md for the license and additional credits.

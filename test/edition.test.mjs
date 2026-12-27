@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Added 2026-12-26 · GPL-3.0-only · See NOTICE */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,11 +6,11 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {inputs,stage} from '../mac/stage.mjs';
 import {testChannel} from './channel.mjs';
 import {ACTIVE_PROJECT,PROJECT} from '../src/updates/channel.mjs';
-import {compileRuntimeBundle,readUpdateFiles,UI_PARTS} from '../src/runtime/bundle-compiler.mjs';
+import {compileRuntimeBundle,readUpdateFiles,UI_PARTS,UI_SOURCE_FILES} from '../src/runtime/bundle-compiler.mjs';
 import {createUpdater} from '../src/updates/service.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -27,6 +28,8 @@ test('upstream notices and license remain intact',()=>{
   assert.equal(published('THIRD_PARTY_NOTICES.md'),'3c6bb79380b0a1d0e86516c6aefec075f5f187faef8e9100c12d1e6224ea25e5');
   assert.equal(published('NOTICE',12364),'993eb64d7b01c4d1de45f2ca19d1b8fe25bea52458fbb1dcc9e2ffc1a7d9c644');
   assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R6.*2026-12-26/);
+  assert.equal(published('NOTICE',13884),'f5897166141416efc4fc8742582b08e269508ddb34a042fc3b3e7dedff5f33fa');
+  assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R7.*2026-12-27/);
 });
 
 test('no donation asset or payment component in the app or an update',()=>{
@@ -34,8 +37,13 @@ test('no donation asset or payment component in the app or an update',()=>{
   assert.doesNotMatch(script,/macSupport|support-codes|alipay|wechat|支持 Mac 版开发|赞助|project-star/i);
   const parts=readUpdateFiles();
   assert.deepEqual(Object.keys(parts),UI_PARTS);
+  assert.equal(UI_PARTS.length,30);
+  const raw=file=>fs.readFileSync(path.join(root,'src/runtime',file),'utf8');
+  assert.deepEqual(UI_SOURCE_FILES,[...UI_PARTS,'usage-calendar.js','usage-calendar.css']);
   for(const file of UI_PARTS){
-    assert.equal(parts[file],fs.readFileSync(path.join(root,'src/runtime',file),'utf8'));
+    const extra=file==='composer-controls.js'?'\n;\n'+raw('usage-calendar.js'):
+      file==='composer-controls.css'?'\n'+raw('usage-calendar.css'):'';
+    assert.equal(parts[file],raw(file)+extra);
   }
   for (const name of inputs) assert.doesNotMatch(name,/support[-/]|\.key$|\.p12$|config\.json$|\.log$/);
 });
@@ -79,16 +87,53 @@ test('the actual edition ignores the upstream cache and only checks its pinned f
   assert.equal(service.state().phase,PROJECT?'unpublished':'bundled');
 });
 
-test('the application staging list is explicit, includes notices and matches source bytes',t=>{
+test('the application staging list is explicit and its assembled UI matches both source and transport',async t=>{
   const app=path.join(dir(t),'Prism');
   stage(app);
   assert.throws(()=>stage(app),/new staging directory/);
   for (const name of ['LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','mac/Launcher.swift','mac/build.sh'])assert(inputs.includes(name));
+  const parts=readUpdateFiles();
   for (const name of inputs){
     assert(!name.startsWith('/') && !name.split('/').includes('..'));
-    assert.deepEqual(fs.readFileSync(path.join(app,name)),fs.readFileSync(path.join(root,name)));
+    const id=name.startsWith('src/runtime/') && name.slice('src/runtime/'.length);
+    const expected=id && Object.hasOwn(parts,id)?Buffer.from(parts[id]):fs.readFileSync(path.join(root,name));
+    assert.deepEqual(fs.readFileSync(path.join(app,name)),expected);
   }
+  const local=await import(pathToFileURL(path.join(app,'src/runtime/bundle-compiler.mjs')));
+  assert.deepEqual(local.UI_SOURCE_FILES,UI_PARTS);
+  assert.deepEqual(local.readUpdateFiles(),parts);
+  assert.equal(local.compileRuntimeBundle().version,compileRuntimeBundle().version);
   assert.equal(fs.existsSync(path.join(app,'src/updates/publisher.pub')),!!PROJECT);
   const files=fs.readdirSync(app,{recursive:true}).filter(f=>fs.statSync(path.join(app,f)).isFile());
   assert.deepEqual(files.sort(),[...inputs].sort());
+});
+
+test('a checkout missing one or both calendar files fails before publishing a partial UI',async t=>{
+  const sample=dir(t);
+  const src=path.join(sample,'src');
+  fs.cpSync(path.join(root,'src'),src,{recursive:true});
+  fs.copyFileSync(path.join(root,'package.json'),path.join(sample,'package.json'));
+  const file=name=>path.join(src,'runtime',name);
+  const compiler=pathToFileURL(file('bundle-compiler.mjs')).href;
+  fs.unlinkSync(file('usage-calendar.css'));
+  await assert.rejects(import(compiler+'?one'),/Missing calendar source/);
+  fs.unlinkSync(file('usage-calendar.js'));
+  const both=await import(compiler+'?both');
+  assert.throws(()=>both.readUpdateFiles(),/Incomplete calendar sources/);
+  assert.throws(()=>both.compileRuntimeBundle(),/Incomplete calendar sources/);
+});
+
+test('an app can only ship the pinned public key in canonical form',async t=>{
+  if(!ACTIVE_PROJECT)return;
+  const checkout=path.join(dir(t),'checkout');
+  for(const file of new Set([...inputs,...UI_SOURCE_FILES.map(x=>'src/runtime/'+x)])){
+    const target=path.join(checkout,file);
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    fs.copyFileSync(path.join(root,file),target);
+  }
+  fs.appendFileSync(path.join(checkout,'src/updates/publisher.pub'),'extra data\n');
+  const build=await import(pathToFileURL(path.join(checkout,'mac/stage.mjs')));
+  const destination=path.join(checkout,'stage');
+  assert.throws(()=>build.stage(destination),/canonical public key/);
+  assert.equal(fs.existsSync(destination),false);
 });

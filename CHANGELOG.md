@@ -1,4 +1,20 @@
-# Codex Prism for macOS · R6
+# Codex Prism for macOS · R7
+
+## v0.3.9 · R7 · 2026-12-27
+
+沿用 R6 的 macOS 启动器和独立更新源。部分界面改动参考 [XiGuaOhh/codex-prism v0.4.7](https://github.com/XiGuaOhh/codex-prism/tree/981e8f1d9e65c40e9e31cce9c1a133fc2cbfb372)。完整署名及修改记录见 [NOTICE](NOTICE)。
+
+- Side Chat 输入框跟随指针显示流光，在下方显示本对话的用量，伙伴留在主对话。客户端设置页可以透出同一壁纸。
+- 修复缩放、输入法组词、嵌套滚动后的光标位置。调整窄窗口用量条、排队操作、图片预览、末条消息和桌宠的避让。
+- 按主机、会话和轮次维护计时与用量，处理延迟回报、切换会话、休眠与唤醒。新增独立的原生上下文环开关。
+- 新增可选的本机用量热力图。默认关闭，可隐藏、暂停和清空。支持近 7、30 和 365 天。
+- 增加静态配色预览、竖幅壁纸完整显示和对话字符漂移选项。修复分栏波纹宽度和部分弹出菜单、宽屏文字的对比度。
+- 复用壁纸参数与指针几何信息，减少重复样式写入，零模糊时跳过滤镜。保留滚动和打字期间持续播放的偏好。
+- 保留原更新通道和签名公钥。补充构建一致性、清理、可访问性、分栏与多窗口测试。
+
+### Changes in English
+
+Side Chat gains pointer lighting and independent metrics. Companions remain in the main chat. Supported client settings show the active wallpaper. R7 fixes zoomed caret placement, per-turn timing, delayed usage reports, narrow toolbar layouts, preview and queue overlap, split-pane effects and contrast. It adds optional local daily totals, palette previews, portrait fitting, a separate context-ring switch and slow ripple drift. The R6 update channel and publisher pin are unchanged.
 
 ## v0.3.8 · R6 · 2026-12-26
 

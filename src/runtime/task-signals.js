@@ -1,40 +1,97 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18 */
 /* Codex Prism · GPL-3.0-only · modified for macOS 2026-12-17
  * Observe controls and state attributes in the active conversation only.
  * A disappearing Stop button alone is not evidence of a successful reply. */
 const stopControl = '[data-stop-response],button:is([aria-label="停止"],[aria-label^="停止生成"],[aria-label^="停止响应"],[aria-label^="停止任务"],[aria-label^="中断"],[aria-label="Stop" i],[aria-label^="Stop generating" i],[aria-label^="Stop response" i],[aria-label^="Interrupt" i])';
-const taskError = '[data-turn-error]:not([data-turn-error="false"]),[data-response-error]:not([data-response-error="false"]),[data-turn-status="error"],[data-turn-status="failed"],[role="alert"]:is([data-variant="error"],[data-type="error"])';
+const taskFailure='[data-turn-error]:not([data-turn-error="false"]),[data-response-error]:not([data-response-error="false"]),[data-turn-status="error"],[data-turn-status="failed"]';
+const taskError=taskFailure+',[role="alert"]:is([data-variant="error"],[data-type="error"])';
 const taskStop = '[data-turn-status="cancelled"],[data-turn-status="canceled"],[data-turn-status="interrupted"],[data-turn-status="stopped"]';
 const taskDone = '[data-final-response="true"],[data-turn-status="completed"]';
-// macOS 26.1212 exposes native turn state even when no localized stop control is present.
+const taskTerminal=[taskDone,taskStop,taskError].join(',');
+// Explicit turn flags can arrive before the host removes Stop. A nested
+// generic alert may describe a recoverable tool error, so wait in that case.
+const explicitEnd=[taskStop,taskFailure,'[data-turn-status="completed"]'].join(',');
+// macOS exposes state on the transcript, its parent, or an inner surface.
 const nativeTurn='[data-talvt-turn-state]';
-const taskApproval='[data-codex-approval-surface="true"]:not([hidden],[inert]),[data-approval-pending="true"],[data-approval-request]:not([hidden]),[data-approval-prompt]:not([hidden]),[data-turn-status="waiting_for_approval"]';
-const taskDetails=[taskApproval,'[data-turn-summary-slot]','[data-turn-disclosure-button]','[data-tool-kind]','[data-activity-text-slot]','[data-test-status]','[data-changed-file-count]','[data-changed-file]'].join(',');
-const taskMarkers=[nativeTurn,stopControl,taskError,taskStop,taskDone,taskDetails,'[data-turn-transcript]','[data-turn-status]'].join(',');
+const nativeActive='[data-talvt-turn-state="in_progress"],[data-talvt-turn-state="waiting_for_approval"]';
+const taskApprovalNode='[data-codex-approval-surface],[data-approval-pending],[data-approval-request],[data-approval-prompt],[data-turn-status="waiting_for_approval"]';
+const taskApproval=':is([data-codex-approval-surface="true"],[data-approval-pending="true"],[data-approval-request],[data-approval-prompt],[data-turn-status="waiting_for_approval"]):not([hidden],[inert])';
+const taskLiveMarker=nativeActive+','+taskApproval;
+const taskDetails=['[data-turn-summary-slot]','[data-turn-disclosure-button]','[data-tool-kind]','[data-activity-text-slot]','[data-test-status]','[data-changed-file-count]','[data-changed-file]'].join(',');
+const needsTaskDetails=()=>!doc.hidden && (config.taskIsland || (config.petWorkbench && config.mascot.enabled && moving()));
+// Draft actions may keep an observed task alive, but can't start one.
+const draftControl='button:is([aria-label="引导"],[aria-label="引導"],[aria-label="Steer" i],[aria-label="排队"],[aria-label="排隊"],[aria-label="Queue" i])';
+const taskControls=stopControl+','+draftControl;
+const taskMarkers=[nativeTurn,taskControls,taskTerminal,taskApproval,'[data-turn-transcript]','[data-turn-status]'].join(',');
 
-// Use only explicit metrics and the host's short activity status. Never infer
-// a test result from command output, a message, or the absence of an error.
-function readTaskDetails(turn,owner,busy) {
-  const last=selector=>{
-    if(turn?.matches(selector))return turn;
-    const nodes=turn?.querySelectorAll(selector);
-    return nodes?.[nodes.length-1];
-  };
-  const waiting=!!(owner?.querySelector(taskApproval) || last(taskApproval));
-  // Only inspect accessibility labels belonging to the current turn summary.
-  const summary=last('[data-turn-summary-slot][aria-label],[data-turn-summary-slot] button[aria-label],[data-turn-disclosure-button][aria-label]')?.getAttribute('aria-label')||'';
-  const count=summary.match(/(?:已(?:更改|编辑|修改)\s*|(?:changed|edited)\s+)(\d{1,5})\s*(?:个文件|files?\b)/i) ||
-    summary.match(/(\d{1,5})\s*(?:个文件已(?:更改|修改)|files? (?:changed|modified)\b)/i);
-  const status=last('[data-test-status]')?.getAttribute('data-test-status');
+function taskPage(box,pane){
+  return box?.closest('[data-app-shell-active-page="true"]') || pane;
+}
+const taskRow='[data-app-action-sidebar-thread-selected="true"][data-app-action-sidebar-thread-id]';
+const taskKeyNode='[data-content-search-turn-key],[data-turn-transcript][data-turn-id]';
+const taskKey=node=>node?.dataset.contentSearchTurnKey || node?.dataset.turnId;
+const taskTurnKey=turn=>taskKey(turn?.closest('[data-content-search-turn-key]')) || taskKey(turn);
+const taskUUID=id=>typeof id==='string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+function taskThread(host,id){
+  if(typeof id!=='string' || !id || (host!=null && typeof host!=='string'))return '';
+  const prefix=(host||'local')+':';
+  return id.startsWith(prefix) || (!host && id.includes(':')) ? id : prefix+id;
+}
+const rowThread=row=>taskThread(row?.dataset.appActionSidebarThreadHostId,row?.dataset.appActionSidebarThreadId);
+const taskVisible=node=>!!node && !inactiveSurface(node) && !inSideChat(node);
+function selectedTaskRow(box){
+  const frame=box?.closest('[data-app-shell-frame]')||doc;
+  const row=frame.querySelector(taskRow);
+  if(!row || taskVisible(row))return row;
+  return Array.from(frame.querySelectorAll(taskRow)).find(taskVisible);
+}
+function latestTranscript(page,cached){
+  if(cached && page.contains(cached) && taskVisible(cached))return cached;
+  const turns=page.querySelectorAll('[data-turn-transcript]');
+  for(let i=turns.length-1;i>=0;i--)if(taskVisible(turns[i]))return turns[i];
+}
+function taskEvidence(root,selector){
+  if(!root)return;
+  if(root.matches(selector))return root;
+  const first=root.querySelector(selector);
+  if(!first || taskVisible(first))return first;
+  return Array.from(root.querySelectorAll(selector)).find(taskVisible);
+}
+const hasApproval=root=>!!taskEvidence(root,taskApproval);
+
+// Collect explicit turn metrics in one traversal. Read only the dedicated
+// status caption and summary labels. Message text and tool output stay private.
+function readTaskDetails(turn,busy,waiting,watchActivity) {
+  let slot,kind,summary,status,raw,changed;
+  function collect(node){
+    const data=node.dataset;
+    if(data.turnSummarySlot!=null || data.turnDisclosureButton!=null){
+      const label=node.getAttribute('aria-label') || node.querySelector('button[aria-label]')?.getAttribute('aria-label');
+      if(label)summary=label;
+    }
+    if(data.testStatus!=null)status=data.testStatus;
+    if(data.changedFileCount!=null)raw=data.changedFileCount;
+    if(data.changedFile)(changed??=new Set()).add(data.changedFile);
+    if(data.activityTextSlot!=null)slot=node;
+    if(data.toolKind!=null)kind=data.toolKind;
+  }
+  if(turn){
+    for(const node of turn.querySelectorAll(taskDetails))if(taskVisible(node))collect(node);
+    collect(turn);
+  }
+  const count=summary?.match(/(?:已(?:更改|编辑|修改)\s*|(?:changed|edited)\s+)(\d{1,5})\s*(?:个文件|files?\b)/i) ||
+    summary?.match(/(\d{1,5})\s*(?:个文件已(?:更改|修改)|files? (?:changed|modified)\b)/i);
   const test=['failed','passed','running'].includes(status)?status:'';
-  const raw=last('[data-changed-file-count]')?.getAttribute('data-changed-file-count') ?? count?.[1];
-  const files=/^\d{1,5}$/.test(raw) ? Number(raw) : new Set(Array.from(turn?.querySelectorAll('[data-changed-file]')||[],
-    n=>n.getAttribute('data-changed-file')).filter(Boolean)).size;
+  raw??=count?.[1];
+  const files=/^\d{1,5}$/.test(raw) ? Number(raw) : changed?.size||0;
   let activity='working';
   if(busy) {
-    const slot=last('[data-activity-text-slot]');
-    const kind=last('[data-tool-kind]')?.getAttribute('data-tool-kind');
-    const caption=slot?.closest('[data-markdown-text-style],[data-conversation-role="user"]')?'':slot?.textContent?.trim().slice(0,60)||'';
+    if(slot?.closest('[data-markdown-text-style],[data-conversation-role="user"]'))slot=null;
+    watchActivity(slot);
+    const caption=slot?.textContent?.trim().slice(0,60)||'';
     if(waiting || /^(?:等待(?:批准|授权|确认)|Waiting for (?:approval|permission))/i.test(caption)) activity='approval';
     else if(test==='running' || kind==='test' || /^(?:正在(?:运行)?测试|Running tests|Testing\b)/i.test(caption)) activity='testing';
     else if(['edit','write','apply_patch'].includes(kind) || /^(?:正在(?:编辑|修改|写入)|Editing\b|Writing\b)/i.test(caption)) activity='editing';
@@ -43,72 +100,138 @@ function readTaskDetails(turn,owner,busy) {
   return {activity,files,test};
 }
 function mountTaskSignals(rescan) {
-  let owner, tracking, initialFinal, pending, cancelled, wasBusy, settle, expiry;
-  let phase='idle',details={},slot;
+  let owner,page,tracking,initialFinal,ended,pending,cancelled,wasBusy,settle,expiry;
+  let phase='idle',details={},slot,tailDirty=false,trackingKey;
+  // Only a previously observed draft on this exact turn may resume after
+  // returning to a cached page. A fresh Steer/Queue control proves nothing.
+  let drafts=new WeakMap();
   const activityObserver=new MutationObserver(rescan);
   function watchActivity(next) {
     if(slot===next)return;
     activityObserver.disconnect();slot=next;
     if(slot)activityObserver.observe(slot,{subtree:true,characterData:true,childList:true});
   }
-  const has=(turn,selector)=>!!(turn?.matches(selector) || turn?.querySelector(selector));
   function reset() {
     clearTimeout(settle); clearTimeout(expiry);
-    tracking=initialFinal=null;watchActivity(null);
-    pending=cancelled=wasBusy=false;
+    tracking=initialFinal=ended=trackingKey=null;watchActivity(null);
+    pending=cancelled=wasBusy=tailDirty=false;
     phase='idle';details={};
   }
   function finish(result) {
     const final=details;
     reset();
     phase=result;details=final;
-    expiry=setTimeout(()=>{phase='idle';rescan();},result==='stopped'?1050:2450);
+    expiry=setTimeout(()=>{phase='idle';details={};rescan();},result==='stopped'?1050:2450);
   }
   listen(doc,'click',ev=>{
     if (wasBusy && owner?.contains(ev.target) && ev.target.closest?.(stopControl)) cancelled=true;
   },{capture:true});
-  function read(composer,pane,cachedLast) {
-    if (owner!==composer) {reset();owner=composer;}
-    if (!owner || !pane) return {busy:false,phase:'idle'};
-    const scope=owner.closest('[data-app-shell-active-page="true"]') || pane;
-    const last=cachedLast || [...scope.querySelectorAll('[data-turn-transcript]')].reverse().find(t=>
-      !inactiveSurface(t) && !inSideChat(t));
-    const status=(last?.closest(nativeTurn) || last?.querySelector(nativeTurn))?.dataset.talvtTurnState;
-    const running=status==='in_progress';
-    const waiting=!cancelled && has(last,taskApproval) && !has(last,[taskStop,taskError,taskDone].join(','));
-    const busy=running || waiting || !!owner.querySelector(taskApproval) ||
-      [...owner.querySelectorAll(stopControl)].some(b=>b.offsetWidth && !inactiveSurface(b));
+  function read(composer,pane,cachedLast,refreshOnly=false) {
+    const scope=taskPage(composer,pane);
+    // The host can reuse the same editor while swapping cached pages.
+    if(owner!==composer || page!==scope || (tracking?.isConnected &&
+        (!scope?.contains(tracking) || !taskVisible(tracking)))){
+      reset();owner=composer;page=scope;
+    }
+    if(!config.enabled)drafts=new WeakMap();
+    if(!owner || !pane || !config.enabled)return {busy:false,phase:'idle'};
+    const visibleControl=selector=>Array.from(owner.querySelectorAll(selector)).some(b=>b.offsetWidth && taskVisible(b));
+    const approval=hasApproval(owner);
+    const control=approval || visibleControl(stopControl);
+    const saved=drafts.get(scope);
+    if(!control)ended=null;
+    if(!control && !wasBusy && !pending && !saved && !scope.querySelector(taskLiveMarker))
+      return {busy:false,phase,...details};
+    const last=refreshOnly && !tailDirty && tracking?.isConnected ? tracking :
+      latestTranscript(scope,typeof cachedLast==='function'?cachedLast():cachedLast);
+    tailDirty=!!tracking && last!==tracking;
+    const id=taskTurnKey(last);
+    if(last && last===tracking && trackingKey && id && id!==trackingKey)reset();
+    const status=(last?.closest(nativeTurn) || taskEvidence(last,nativeTurn))?.dataset.talvtTurnState;
+    const failed=status==='failed' || status==='error';
+    const stopped=['cancelled','canceled','interrupted','stopped'].includes(status);
+    // A native 'complete' alone doesn't confirm a successful answer.
+    const terminal=stopped || failed || last?.matches(taskTerminal) || !!taskEvidence(last,explicitEnd);
+    const running=status==='in_progress' && !terminal;
+    if(ended && last===ended && terminal)return {busy:false,phase,...details};
+    ended=null;
+    const waiting=!cancelled && !terminal && (status==='waiting_for_approval' || hasApproval(last)) &&
+      !taskEvidence(last,taskTerminal);
+    // Virtualization may reveal an older, already completed turn. Only
+    // accept a replacement's result if its known key agrees with ours.
+    const other=trackingKey && id && trackingKey!==id;
+    const turn=tracking?.isConnected ? tracking : last!==initialFinal && !other ? last : null;
+    const resume=saved && saved.turn.deref()===turn && saved.id===id;
+    const drafting=!control && !waiting && !running && !cancelled && (wasBusy || pending || resume) &&
+      !!turn && turn===last && !terminal && visibleControl(draftControl) && !taskEvidence(turn,taskTerminal);
+    if(drafting && !resume)drafts.set(scope,{turn:new WeakRef(turn),id});
+    else if(!drafting && saved)drafts.delete(scope);
+    const busy=(control || running || waiting || drafting) && !(terminal && last===turn && (wasBusy || pending));
     if (!busy && !wasBusy && !pending) return {busy,phase,...details};
     if (busy) {
       if (!wasBusy && !pending) {
         reset();
-        if (last && !running && has(last,[taskDone,taskStop,taskError].join(','))) initialFinal=last;
+        if(last && !running && (terminal || taskEvidence(last,taskTerminal)))initialFinal=last;
       }
       clearTimeout(settle);
       pending=false;
-      if (last && last!==initialFinal && (running || !tracking || !tracking.isConnected ||
-          has(last,'[data-live-response-surface],[data-turn-status="running"]'))) tracking=last;
+      if(last && !(other && terminal) && (last!==initialFinal || running) && (running || waiting || !tracking?.isConnected ||
+          taskEvidence(last,'[data-live-response-surface],[data-turn-status="running"]'))){
+        tracking=last;trackingKey=id;tailDirty=false;
+      }
       wasBusy=true;
       phase='working';
-      if(config.taskIsland || config.petWorkbench) {
-        details=readTaskDetails(tracking,owner,true);
-        const slots=tracking?.querySelectorAll('[data-activity-text-slot]');
-        watchActivity(slots?.[slots.length-1]);
-      }else watchActivity(null);
+      if(needsTaskDetails())details=readTaskDetails(tracking,true,approval || waiting,watchActivity);
+      else {details={};watchActivity(null);}
     } else {
       wasBusy=false;
-      const turn=tracking?.isConnected ? tracking : last!==initialFinal ? last : null;
-      if(turn && config.taskIsland) details=readTaskDetails(turn,owner,false);
-      if (cancelled || (turn===last && status==='cancelled') || has(turn,taskStop)) finish('stopped');
-      else if ((turn===last && status==='failed') || has(turn,taskError)) finish('error');
-      else if (has(turn,taskDone)) finish('done');
-      else if (!pending) {
-        // React can commit the final answer and the button in separate frames.
+      let result;
+      if(cancelled || (turn===last && stopped) || taskEvidence(turn,taskStop))result='stopped';
+      else if((turn===last && failed) || taskEvidence(turn,taskError))result='error';
+      else if(taskEvidence(turn,taskDone))result='done';
+      if(result){
+        if(turn && config.taskIsland && !doc.hidden)details=readTaskDetails(turn,false);
+        finish(result);
+      }else if(!pending) {
+        // The answer and Stop control may commit in separate frames.
         pending=true;
         settle=setTimeout(()=>{reset();rescan();},1100);
       }
+      if(terminal && control)ended=last;
     }
     return {busy,phase,...details,turn:tracking};
   }
-  return {read,get turn(){return tracking;},destroy(){reset();owner=null;}};
+  function liveTranscript(node){
+    if(node.matches(taskLiveMarker))return true;
+    if(!node.hasAttribute('data-turn-transcript'))return false;
+    for(const child of node.children)if(child.matches(taskLiveMarker))return true;
+    return false;
+  }
+  function affectsTask(change){
+    if(tracking && !tracking.isConnected)return true;
+    if(tracking?.contains(change.target))return true;
+    if(!tracking && (wasBusy || pending))return true;
+    // Timeline recycling can involve hundreds of large subtrees. Only
+    // inspect direct markers and first-level native wrappers on transcripts.
+    for(const node of change.addedNodes){
+      if(node.nodeType!==1)continue;
+      // A placeholder may mount first and receive its native state on a
+      // later frame. Invalidate the cached turn without reading any subtree.
+      if(tracking){
+        if(!(tracking.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+        tailDirty=true;
+      }
+      if(liveTranscript(node))return true;
+      if(node.hasAttribute('data-content-search-turn-key'))
+        for(const child of node.children)if(liveTranscript(child))return true;
+    }
+    return false;
+  }
+  return {
+    read,affectsTask,
+    get turn(){return tracking;},
+    get active(){return wasBusy || pending;},
+    refresh:(composer,pane,cachedLast)=>read(composer,pane,cachedLast,true),
+    destroy(){reset();owner=page=null;if(disposed || !config.enabled)drafts=new WeakMap();}
+  };
 }

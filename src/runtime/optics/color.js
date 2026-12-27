@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * Extract a small, stable palette locally. No filenames or pixel data leave
  * the renderer. Motion wallpapers use one decoded frame to avoid flicker. */
@@ -54,6 +55,57 @@ function deriveWallpaperPalette(pixels, light) {
     readable(second),hex(rgb(second+16,saturation*.86,light ? .42:.65))];
 }
 
+// Tint and portrait margins share one tiny readback, even if the user
+// enables either one later. The element may be reused with a new Blob URL.
+const wallpaperSamples = new WeakMap();
+const sampleWidth=40, sampleHeight=28;
+function wallpaperSample(node,url) {
+  let sample=wallpaperSamples.get(node);
+  if (sample?.url===url) return sample;
+  sample={url,pixels:null};
+  const cv=doc.createElement('canvas');
+  cv.width=sampleWidth; cv.height=sampleHeight;
+  try {
+    const ctx=cv.getContext('2d',{willReadFrequently:true});
+    if (ctx) {
+      ctx.drawImage(node,0,0,cv.width,cv.height);
+      sample.pixels=ctx.getImageData(0,0,cv.width,cv.height).data;
+    }
+  } catch { /* A protected or unavailable frame keeps the theme background. */ }
+  finally {cv.width=cv.height=0;}
+  wallpaperSamples.set(node,sample);
+  return sample;
+}
+
+function portraitWash(node,url) {
+  const sample=wallpaperSample(node,url);
+  if (sample.wash) return sample.wash;
+  // Weight by alpha so transparent margins do not become black bands.
+  // Mix against the live theme in CSS without resampling on a theme switch.
+  const edge=(x,y,strength)=>{
+    const rgb=[0,0,0];
+    let weight=0;
+    if (sample.pixels) {
+      const pixels=sample.pixels;
+      for (let row=y;row<y+sampleHeight/2;row++) {
+        for (let col=x;col<x+sampleWidth/4;col++) {
+          const i=(row*sampleWidth+col)*4, a=pixels[i+3];
+          weight+=a;
+          for (let k=0;k<3;k++) rgb[k]+=pixels[i+k]*a;
+        }
+      }
+    }
+    if (!weight) return 'var(--cp-bg)';
+    const color=rgb.map(v=>Math.round(v/weight)).join(' ');
+    return 'color-mix(in srgb,rgb('+color+') '+strength+'%,var(--cp-bg))';
+  };
+  const right=sampleWidth*3/4, bottom=sampleHeight/2;
+  // Leave at least 69% of the theme background even when the wallpaper
+  // is white on a dark surface, black on a light one or the tint is zero.
+  return sample.wash={nw:edge(0,0,31),ne:edge(right,0,31),
+    sw:edge(0,bottom,23),se:edge(right,bottom,23)};
+}
+
 function mountWallpaperColors() {
   let source, url='', pixels, cleanup, colors=null, shade;
   function commit(next) {
@@ -70,18 +122,13 @@ function mountWallpaperColors() {
   }
   function sample() {
     const video=source?.tagName==='VIDEO';
-    if (!source || source.src!==url || (video ? source.readyState<2 : !source.complete || !source.naturalWidth)) return;
-    try {
-      const cv=doc.createElement('canvas');
-      cv.width=40; cv.height=28;
-      const ctx=cv.getContext('2d',{willReadFrequently:true});
-      if (!ctx) return;
-      ctx.drawImage(source,0,0,cv.width,cv.height);
-      pixels=ctx.getImageData(0,0,cv.width,cv.height).data;
-      cv.width=cv.height=0;
+    if (!source || source.currentSrc!==url || (video ? source.readyState<2 : !source.complete || !source.naturalWidth)) return false;
+    pixels=wallpaperSample(source,url).pixels;
+    if (pixels) {
       shade=mode();
       commit(deriveWallpaperPalette(pixels,shade==='light'));
-    } catch { pixels=null; commit(null); }
+    }
+    return true;
   }
   function apply(node) {
     const next=config.enabled && config.autoTint && config.accent==='follow' ? node : null;
@@ -98,10 +145,10 @@ function mountWallpaperColors() {
     commit(null);
     if (!next) return;
     source=next; url=next.src;
+    if (sample()) return;
     const ready=next.tagName==='VIDEO'?'loadeddata':'load';
     next.addEventListener(ready,sample,{once:true});
     cleanup=()=>next.removeEventListener(ready,sample);
-    sample();
   }
   return { apply, get colors(){return colors;}, destroy(){cleanup?.();source=pixels=colors=null;} };
 }

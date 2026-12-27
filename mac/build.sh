@@ -1,4 +1,5 @@
 #!/bin/bash
+# Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
 # Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE
 # Codex Prism macOS · GPL-3.0-only
 set -euo pipefail
@@ -13,8 +14,8 @@ mkdir -p "$app/Contents/MacOS" "$resources" "$build/Prism.iconset"
 node mac/stage.mjs "$resources/Prism"
 cp "$resources/Prism/mac/Info.plist" "$app/Contents/"
 export SWIFT_MODULE_CACHE_PATH="$PWD/work/swift-cache"
-swiftc -module-cache-path "$SWIFT_MODULE_CACHE_PATH" -O -file-prefix-map "$PWD=." -target arm64-apple-macos13.0 mac/Launcher.swift -o "$app/Contents/MacOS/PrismLauncher"
-(cd "$build" && swift -module-cache-path "$SWIFT_MODULE_CACHE_PATH" "$OLDPWD/mac/Icon.swift" && iconutil -c icns Prism.iconset -o "$resources/Prism.icns")
+swiftc -module-cache-path "$SWIFT_MODULE_CACHE_PATH" -O -file-prefix-map "$resources/Prism=." -target arm64-apple-macos13.0 "$resources/Prism/mac/Launcher.swift" -o "$app/Contents/MacOS/PrismLauncher"
+(cd "$build" && swift -module-cache-path "$SWIFT_MODULE_CACHE_PATH" "$resources/Prism/mac/Icon.swift" && iconutil -c icns Prism.iconset -o "$resources/Prism.icns")
 # macOS may attribute the launched client's privacy requests to Prism.
 plist="$app/Contents/Info.plist"
 plutil -lint "$plist"
@@ -30,6 +31,6 @@ plutil -extract NSBonjourServices xml1 -expect array -o /dev/null "$plist"
 }
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$build/Codex-Prism-R6-macOS-arm64.zip"
-mv "$build/Codex-Prism-R6-macOS-arm64.zip" outputs/
+ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$build/Codex-Prism-R7-macOS-arm64.zip"
+mv "$build/Codex-Prism-R7-macOS-arm64.zip" outputs/
 echo "$app"

@@ -1,0 +1,111 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
+ * Adapted from XiGuaOhh/codex-prism v0.4.7, composer-controls.css. */
+#codex-prism-heatmap[hidden] {display:none!important}
+/* Leave the host layout unchanged once the card yields to a growing draft. */
+#root [data-anchor-first-row]:has(#codex-prism-heatmap:not([hidden])) {
+  --home-composer-space-above:calc(50% - var(--home-composer-initial-height,98px) / 2 - clamp(40px,50vh - 248px,92px))!important;
+}
+@media (min-height:705px) {
+  #root [class~="group/home-composer-layout"]:not([data-anchor-first-row]):has(#codex-prism-heatmap:not([hidden])) {
+    padding-block-end:min(24px,100vh - 704px);
+  }
+}
+#codex-prism-heatmap {
+  --hm-muted:color-mix(in srgb,var(--cp-ink) 77%,var(--cp-card));
+  --hm-hover:color-mix(in srgb,var(--cp-ink) 6%,transparent);
+  --hm-fill:color-mix(in srgb,var(--cp-tint) 92%,var(--cp-ink));
+  --hm-size:clamp(8px,1.45cqi,11px);
+  --hm-gap:3px;
+  --hm-columns:53;
+  box-sizing:border-box; width:min(100%,var(--hm-width,736px)); min-width:0; flex:none;
+  margin:0 auto 44px; padding:15px 18px 11px; container-type:inline-size;
+  border-radius:var(--cp-radius); border:1px solid var(--cp-line);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--cp-tint) 6%,transparent),transparent 57%),
+    color-mix(in srgb,var(--cp-card) 96%,transparent);
+  box-shadow:0 4px 18px -14px var(--cp-shade);color:var(--cp-ink);
+  font:12px/1.4 var(--codex-prism-ui-font,system-ui),system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; text-align:start; direction:ltr;
+  pointer-events:auto; -webkit-app-region:no-drag; isolation:isolate;
+  & * {box-sizing:border-box}
+  & [hidden] {display:none!important}
+  & .cp-heat-head,& .cp-heat-foot,& .cp-heat-chart,& .cp-heat-key,& .cp-heat-ranges {
+    display:flex;align-items:center;
+  }
+  & .cp-heat-head {gap:clamp(14px,5cqi,40px);flex-wrap:wrap;row-gap:9px}
+  & .cp-heat-metric {display:grid;gap:2px;color:var(--hm-muted);font-size:11px;overflow-wrap:anywhere}
+  & .cp-heat-metric strong {color:var(--cp-ink);font-weight:620;font-size:18px;line-height:23px;letter-spacing:-.025em}
+  & .cp-heat-metric:first-child strong {color:color-mix(in srgb,var(--cp-tint) 60%,var(--cp-ink));font-size:21px}
+  & .cp-heat-ranges {
+    margin-inline-start:auto;background:var(--hm-hover);border-radius:10px;gap:2px;padding:3px;
+  }
+  & .cp-heat-ranges button {
+    border:0;min-height:24px;padding:4px 11px;font:inherit;font-size:11px;font-weight:530;color:var(--hm-muted);
+    background:none;border-radius:7px;cursor:pointer;white-space:nowrap;transition:none;
+  }
+  & .cp-heat-ranges button:hover {background:var(--hm-hover);color:var(--cp-ink)}
+  & .cp-heat-ranges button[aria-pressed=true] {background:var(--cp-card);color:var(--cp-ink);box-shadow:0 1px 3px var(--cp-shade)}
+  & .cp-heat-chart {align-items:end;gap:7px;margin-top:11px}
+  /* Anchor the latest day when a window narrows, while the dates inside
+     still run left to right. No scroll handler or forced layout needed. */
+  & .cp-heat-scroll {flex:1;min-width:0;direction:rtl;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+  & .cp-heat-canvas {min-width:530px;padding:2px;direction:ltr}
+  & .cp-heat-grid,& .cp-heat-months {
+    display:grid;gap:var(--hm-gap);grid-template-columns:repeat(var(--hm-columns),minmax(0,1fr));
+  }
+  & .cp-heat-grid,& .cp-heat-labels {display:grid;grid-template-rows:repeat(7,var(--hm-size));gap:var(--hm-gap);grid-auto-flow:column}
+  & .cp-heat-labels,& .cp-heat-months {color:var(--hm-muted);font-size:10px;white-space:nowrap}
+  & .cp-heat-labels {text-align:center;margin-bottom:2px;line-height:var(--hm-size);font-size:9px}
+  & .cp-heat-months {margin-bottom:5px;line-height:13px}
+  & [data-level] {background:color-mix(in srgb,var(--cp-ink) 9%,transparent);border-radius:2.5px}
+  & [data-level="1"] {background:color-mix(in srgb,var(--hm-fill) 26%,var(--cp-card))}
+  & [data-level="2"] {background:color-mix(in srgb,var(--hm-fill) 49%,var(--cp-card))}
+  & [data-level="3"] {background:color-mix(in srgb,var(--hm-fill) 73%,var(--cp-card))}
+  & [data-level="4"] {background:var(--hm-fill)}
+  & [aria-current=date] {box-shadow:0 0 0 1px var(--cp-card),0 0 0 2px var(--hm-fill)}
+  & [data-day] {cursor:help}
+  & [data-day]:is(:hover,:focus-visible),& button:focus-visible {outline:1px solid var(--cp-ink);outline-offset:1px}
+  & .cp-heat-foot {gap:7px;margin-top:8px;color:var(--hm-muted);font-size:11px;min-height:17px}
+  & .cp-heat-key {gap:3px;font-size:10px;margin-inline-start:auto}
+  & .cp-heat-key i {display:inline-block;width:9px;height:9px}
+  & .cp-heat-detail {color:var(--hm-muted);font:inherit;overflow-wrap:anywhere;text-wrap:balance}
+  & .cp-heat-paused {padding:1px 6px;background:var(--hm-hover);border-radius:5px;white-space:nowrap}
+  &[data-range="30"] {
+    --hm-columns:30;
+    & .cp-heat-canvas {min-width:450px}
+    & .cp-heat-months span:last-child {grid-column:28 / span 3!important;text-align:end}
+  }
+  &[data-range="7"] {
+    --hm-columns:7;
+    & .cp-heat-canvas {min-width:230px}
+    & .cp-heat-months {text-align:center}
+    & [data-day] {border-radius:6px}
+  }
+  &:not([data-range="365"]) .cp-heat-grid {grid-template-rows:clamp(26px,6cqi,44px);gap:4px}
+}
+html[data-codex-prism-reading="strong"] #codex-prism-heatmap {
+  --hm-muted:color-mix(in srgb,var(--cp-ink) 88%,var(--cp-card));background:var(--cp-card);
+}
+@media (max-height:660px) {
+  #codex-prism-heatmap {--hm-size:7px;--hm-gap:2px;padding-block:10px 8px}
+  #codex-prism-heatmap .cp-heat-chart {margin-top:6px}
+  #codex-prism-heatmap .cp-heat-foot {margin-top:4px}
+}
+@container (max-width:475px) {
+  #codex-prism-heatmap .cp-heat-ranges {width:100%}
+  #codex-prism-heatmap .cp-heat-ranges button {flex:1}
+  #codex-prism-heatmap .cp-heat-key {display:none}
+  #codex-prism-heatmap .cp-heat-head {justify-content:space-between}
+}
+@container (max-width:290px) {
+  #codex-prism-heatmap .cp-heat-head {gap:7px}
+  #codex-prism-heatmap .cp-heat-metric {font-size:10px}
+  #codex-prism-heatmap .cp-heat-ranges button {padding-inline:5px}
+}
+@container (max-width:350px) {
+  #codex-prism-heatmap .cp-heat-foot {min-height:2.8em}
+}
+@media (forced-colors:active) {
+  #codex-prism-heatmap [data-day] {border:1px solid GrayText}
+  #codex-prism-heatmap [data-day]:not([data-level="0"]) {background:Highlight}
+  #codex-prism-heatmap [data-day]:focus-visible {outline:2px solid Highlight}
+}

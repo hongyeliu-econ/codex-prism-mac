@@ -1,6 +1,7 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · User imports have no alternate video track.
  * Keep the original local file and media clock. Only cap presentation of fast clips. */
-function capImportedVideo(video) {
+function capImportedVideo(video,portrait=false) {
   if (!video.requestVideoFrameCallback) return null;
   let expensive=0, windowStart=0, presentations=0;
   let frame,canvas,ctx,start,previous,due,sampled=0,lastPaint=0,closed=false;
@@ -28,15 +29,16 @@ function capImportedVideo(video) {
       // Do not allocate a large second surface on 4K displays. A soft wallpaper
       // can be sampled at a lower resolution before the existing CSS filter.
       const w=video.videoWidth,h=video.videoHeight;
-      const ratio=Math[config.wallpaper.fit==='contain'?'min':'max'](innerWidth/w,innerHeight/h);
+      const contain=portrait || config.wallpaper.fit==='contain';
+      const ratio=Math[contain?'min':'max'](innerWidth/w,innerHeight/h);
       const factor=config.wallpaper.blur>=3 ? .75 : 1;
       const scale=Math.min(1,ratio*devicePixelRatio*factor);
       if (w*h*scale*scale>2100000) return dispose();
       windowStart=now;
       canvas=doc.createElement('canvas');
       canvas.className='cp-wp-media cp-reading-frame';
-      canvas.width=Math.round(video.videoWidth*scale);
-      canvas.height=Math.round(video.videoHeight*scale);
+      canvas.width=Math.max(1,Math.round(w*scale));
+      canvas.height=Math.max(1,Math.round(h*scale));
       ctx=canvas.getContext('2d',{alpha:config.wallpaper.mime==='video/webm'});
       if (!ctx) return dispose();
       // Transparent WebM frames replace their predecessors, even at the loop seam.

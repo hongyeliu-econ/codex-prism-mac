@@ -1,6 +1,8 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
- * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
+ * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings.
+ * 2026-12-18: restore reclaimed pet canvases before focus on desktop switches. */
 const mascotRig = (function (G) {
   'use strict';
 
@@ -4120,7 +4122,12 @@ const mascotRig = (function (G) {
         for (const a of activeMainActors()) if (!a.dragging && !a.seq) startClip(a, 'squash', 240);
       },
     };
-    const syncVis = () => { syncHeartbeat(); if (isVramSleepState()) reclaimStageVram(); else if (!isWindowBlurred()) renderAllFrames(); };
+    const syncVis = () => {
+      syncHeartbeat(); // Stops the clock and reclaims backing stores when hidden.
+      // macOS Spaces can reveal a window before focus returns. Redraw once
+      // to restore the retained stack, without restarting its blurred clock.
+      if (!isVramSleepState() && (vramReclaimed || !isWindowBlurred())) renderAllFrames();
+    };
     const handleNotify = (event, payload) => {
       if (disposed) return;
       const fn = hasOwn(NOTIFY, event) ? NOTIFY[event] : null;

@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Synthetic transport, ephemeral signing key and private test home. */
 import {test} from 'node:test';
@@ -7,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import {BASE_VERSION,UI_PARTS,compileRuntimeBundle} from '../src/runtime/bundle-compiler.mjs';
+import {BASE_VERSION,UI_PARTS,readUpdateFiles,compileRuntimeBundle} from '../src/runtime/bundle-compiler.mjs';
 import {getPaths} from '../src/config/store.mjs';
 import {WINDOW_STATUS} from '../src/daemon/daemon.mjs';
 
@@ -19,7 +20,7 @@ const {createUpdater,resetUi}=await feed.load('updates/service');
 const keys=generateKeyPairSync('ec',{namedCurve:'P-256'});
 const verify=(raw,v)=>verifyPackage(raw,v,keys.publicKey);
 const next='8001.0.1', second='8001.0.2';
-const files=Object.fromEntries(UI_PARTS.map(name=>[name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
+const files=readUpdateFiles();
 function seal(payload) {
   const signature=sign('sha256',Buffer.from(payload),{key:keys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
   return JSON.stringify({payload,signature});

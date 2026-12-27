@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 // GPL-3.0-only · macOS window lifecycle
 import {test} from 'node:test';
@@ -7,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {watch,WINDOW_STATUS} from '../src/daemon/daemon.mjs';
 import {readConfig,getPaths,updateConfigPatch} from '../src/config/store.mjs';
-import {compileRuntimeBundle,UI_PARTS} from '../src/runtime/bundle-compiler.mjs';
+import {compileRuntimeBundle,UI_SOURCE_FILES} from '../src/runtime/bundle-compiler.mjs';
 
 import {testChannel} from './channel.mjs';
 const feed=await testChannel();
@@ -106,7 +107,7 @@ test('steady-state file checks are shared across windows and refreshed on the ne
     return statSync(p,...args);
   });
   await advance(2500);
-  assert.deepEqual({reads,stats},{reads:1,stats:UI_PARTS.length});
+  assert.deepEqual({reads,stats},{reads:1,stats:UI_SOURCE_FILES.length});
   assert(windows.every(w=>w.states===1));
   updateConfigPatch({accent:'iris'},home);
   await advance(2500);

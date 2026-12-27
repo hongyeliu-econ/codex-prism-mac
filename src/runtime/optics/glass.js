@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * A rounded lens bends the backdrop, never the text, attachments or controls.
@@ -49,11 +50,11 @@ function lensMap(w,h,radius) {
   return uri;
 }
 
-function mountLiquidGlass(pacer, deferring) {
+function mountLiquidGlass(pacer, deferring, measuredBox) {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
   const maps=new Map();
-  let pending=0, deferred, hot='', xPx, yPx;
+  let pending=0, deferred, hot='', xPx, yPx, lit;
   const reduced=win.matchMedia('(prefers-reduced-transparency: reduce)');
   const node=(name,attrs)=>{
     const n=doc.createElementNS(ns,name);
@@ -76,8 +77,15 @@ function mountLiquidGlass(pacer, deferring) {
   }
   function resetLight() {
     suspend();
-    if (specular && hot) specular.style.removeProperty('--cp-hot');
-    hot='';
+    if (lit && hot) lit.style.removeProperty('--cp-hot');
+    hot='';lit=xPx=yPx=undefined;
+  }
+  function forgetSide(side) {
+    if(pointer?.side===side)suspend();
+    if(lit && lit===side.light){
+      if(hot)lit.style.removeProperty('--cp-hot');
+      hot='';lit=xPx=yPx=undefined;
+    }
   }
   function release(){
     clearTimeout(pending); pending=0;
@@ -114,9 +122,16 @@ function mountLiquidGlass(pacer, deferring) {
   function apply(next) {
     const on=config.enabled && !config.performanceMode && config.liquidGlass && config.glassStrength>0 && !reduced.matches;
     setAttr(de,'data-codex-prism-glass',on?'1':null);
-    if (!on || !next) return release();
+    if (!on) return release();
     const power=config.glassStrength/100;
     if (de.style.getPropertyValue('--codex-prism-glass')!==String(power)) styleVar('glass',String(power));
+    // The right panel can be the only editor in a window. Keep its current
+    // highlight across unrelated layout scans, independently of the main lens.
+    if (!moving()) resetLight();
+    if (!next) {
+      if (box || svg) release();
+      return;
+    }
     if (next!==box || !specular?.isConnected) {
       release();
       box=next;
@@ -126,7 +141,6 @@ function mountLiquidGlass(pacer, deferring) {
       specular.setAttribute('aria-hidden','true');
       box.append(specular);
     }
-    if (!moving()) resetLight();
     const radius=parseFloat(getComputedStyle(box).borderTopLeftRadius)||18;
     const w=box.offsetWidth, h=box.offsetHeight;
     if (w<4 || h<4) return;
@@ -148,33 +162,45 @@ function mountLiquidGlass(pacer, deferring) {
   let paintedAt=0;
   function paint(now) {
     frame=0;
-    if (!pointer || !specular || !box?.isConnected) return;
+    if(!pointer)return;
+    const target=pointer.side?pointer.side.box:box;
+    const light=pointer.side?pointer.side.light:specular;
+    if(!light?.isConnected || !target?.isConnected)return resetLight();
     if (now-paintedAt<pacer.gap(now)) {frame=requestAnimationFrame(paint);return;}
     paintedAt=now;
-    const r=box.getBoundingClientRect();
+    if(lit!==light){
+      if(lit && hot)lit.style.removeProperty('--cp-hot');
+      lit=light;hot='';xPx=yPx=undefined;
+    }
+    // The rim already reads the composer's viewport geometry before painting.
+    // Sharing it avoids forcing a layout after writing the canvas styles.
+    const measured=measuredBox?.(target,now);
+    const r=measured?.rect || target.getBoundingClientRect();
     const x=pointer.x-r.x, y=pointer.y-r.y;
     const gap=Math.hypot(Math.max(-x,0,x-r.width),Math.max(-y,0,y-r.height));
-    const s=specular.style;
+    const s=light.style;
     if (gap>=125) {
       if (hot) {s.removeProperty('--cp-hot');hot='';}
       return;
     }
-    const nextHot=(1-gap/125).toFixed(2), nx=Math.round(x), ny=Math.round(y);
+    const zoom=measured?.zoom || target.currentCSSZoom || 1;
+    const nextHot=(1-gap/125).toFixed(2), nx=Math.round(x/zoom), ny=Math.round(y/zoom);
     if(hot!==nextHot) s.setProperty('--cp-hot',hot=nextHot);
     if(xPx!==nx) {xPx=nx;s.setProperty('--cp-x',nx+'px');}
     if(yPx!==ny) {yPx=ny;s.setProperty('--cp-y',ny+'px');}
   }
-  function move(e) {
-    if (!box || !moving() || e.pointerType==='touch') return;
-    pointer={x:e.clientX,y:e.clientY};
+  function move(e,side) {
+    if ((!box && !side?.light && !lit) || !moving() || e.pointerType==='touch') return;
+    pointer={x:e.clientX,y:e.clientY,side};
     if (!frame) frame=requestAnimationFrame(paint);
   }
   listen(win,'blur',resetLight);
   listen(doc,'pointerleave',resetLight);
+  listen(de,'pointerleave',resetLight);
   listen(reduced,'change',()=>effects?.apply());
   function flush() {
     const draft=deferred; deferred=null;
     if (draft) refreshMap(...draft);
   }
-  return {apply,move,resetLight,suspend,flush,destroy(){release();maps.clear();}};
+  return {apply,move,resetLight,forgetSide,suspend,flush,destroy(){release();maps.clear();}};
 }

@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism — Optical surfaces. GPL-3.0-only · 2026-12-14.
  * Palette values, caret and pixel stage adapted from RMvdesi/obsidian-prism. */
@@ -47,7 +48,7 @@ html[data-codex-prism-motion="reduced"] { --cp-duration:90ms; }
 html[data-codex-prism-theme="dark"]:not([data-codex-prism-skin="host"]) { --cp-scheme:dark; color-scheme:dark!important; }
 html[data-codex-prism-theme="light"]:not([data-codex-prism-skin="host"]) { --cp-scheme:light; color-scheme:light!important; }
 
-/* Scope semantic overrides to Prism while leaving native settings untouched. */
+/* Keep theme tokens on Prism surfaces without altering native preferences. */
 html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) {
   --cp-muted: color-mix(in srgb,var(--cp-ink) 74%,var(--cp-bg));
   --cp-dim: color-mix(in srgb,var(--cp-ink) 70%,var(--cp-bg));
@@ -214,14 +215,15 @@ html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) {
       --color-text-secondary:var(--tooltip-text-color,currentColor);
       --color-text-tertiary:var(--tooltip-text-color,currentColor);
     }
-    /* These two popovers use Prism's own pale surface. Their parent can
-       supply explicit dark-theme tokens even after color-scheme changes. */
-    &[data-codex-prism-theme="light"] :is(
+    /* These two popovers use Prism's own surface. A portal outside #root
+       can carry explicit host tokens of either polarity, even after the
+       color-scheme changes. Leave native dialogs and other menus alone. */
+    & :is(
       [role="tooltip"][data-cp-context-panel],
       [role="menu"]:has([data-model-picker-view],[data-model-picker-list],[data-reasoning-slider]),
       [role="menu"] :is([data-model-picker-view],[data-model-picker-list],[data-reasoning-slider])
     ) {
-      color-scheme:light!important;
+      color-scheme:var(--cp-scheme)!important;
       --color-text:var(--cp-ink)!important;
       --color-text-emphasis:var(--cp-ink)!important;
       --color-text-secondary:var(--cp-muted)!important;
@@ -347,6 +349,8 @@ html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant]:focus-w
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 28%,var(--cp-line)),inset 0 1px 0 var(--cp-sheen),0 10px 30px -5px var(--cp-shade),0 0 26px color-mix(in srgb,var(--cp-tint) 6%,transparent)!important;
 }
 .cp-prism-rim-cv { z-index:14; border-radius:inherit; pointer-events:none; }
+#root [data-cp-side-composer="relative"] { position:relative; }
+#root [data-cp-side-composer] > .cp-glass-light { --cp-glass-amount:var(--codex-prism-glass); }
 html:is([data-codex-prism-bubble="aura"],[data-codex-prism-bubble="prism"]) #root :is([data-user-message-bubble],.bg-user-message) {
   --user-message-text-color:var(--cp-ink)!important;
   color:var(--cp-ink)!important;
@@ -407,6 +411,37 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
   max-width:none; object-fit:var(--codex-prism-fit); object-position:var(--codex-prism-pos);
   filter:blur(var(--codex-prism-blur));
 }
+/* Keep zero blur off the filter path, including a live slider preview. */
+#codex-prism-wallpaper-layer[data-cp-zero-blur] > .cp-wp-media { filter:none; }
+/* One static wash from the imported frame. No second video or live blur.
+   Restrict the filtered surface to the portrait itself. Keep the entire
+   source visible, including its edges at nonzero blur and on resize. */
+#codex-prism-wallpaper-layer[data-cp-portrait] {
+  background-image:
+    radial-gradient(ellipse 95% 98% at 0 0,var(--cp-wp-nw),transparent),
+    radial-gradient(ellipse 95% 98% at 100% 0,var(--cp-wp-ne),transparent),
+    linear-gradient(105deg,var(--cp-wp-sw),var(--cp-wp-se));
+  & > .cp-wp-media {
+    inset:0; margin:auto; object-fit:contain;
+    width:min(100%,calc(100vh * var(--cp-wp-ratio)));
+    height:min(100%,calc(100vw / var(--cp-wp-ratio)));
+  }
+  &[data-cp-portrait="left"] > .cp-wp-media { margin-left:0; }
+  &[data-cp-portrait="right"] > .cp-wp-media { margin-right:0; }
+  &[data-cp-portrait="top"] > .cp-wp-media { margin-top:0; }
+  &[data-cp-portrait="bottom"] > .cp-wp-media { margin-bottom:0; }
+}
+/* Give the last message room above the pet on timelines pinned at the bottom. */
+html[data-codex-prism-enabled="1"] #root [data-app-action-timeline-scroll][data-cp-pet-clearance] > :first-child > [data-thread-user-message-navigation-content] {
+  margin-block-end:38px;
+}
+/* A visible image viewer owns the close target. Preserve the opener's
+   position and the drawer itself. Closed or cached pages are inert. */
+body:has(:is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
+  [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"],
+  :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) #codex-prism-dock-host {
+  --cp-preview-trigger-display:none;
+}
 .cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
 html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
   --cp-side-density:var(--codex-prism-panel-alpha);
@@ -445,10 +480,11 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
    continuous under both panes. No cloned media, resizing or scroll hooks. */
 @media screen and (forced-colors:none) {
   html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-side-chat="off"]) #root
-  :is(aside[data-app-shell-focus-area="right-panel"],[class~="electron:before:bg-surface"]):has(
+  :is([data-app-shell-focus-area="right-panel"],[class~="electron:before:bg-surface"]):has(
     [role="tabpanel"][data-app-shell-tab-panel-controller="right"]:is(
       [data-tab-id^="sidechat:"],[data-tab-id^="sidechat-loading:"],[data-tab-id^="sidechat-failed:"]
     ):not(.hidden,.invisible,[hidden],[inert],[aria-hidden="true"],[hidden] *,[inert] *,
+      [data-state="inactive"],[data-state="inactive"] *,
       [aria-hidden="true"]:not(#root,body[data-scroll-locked] [data-aria-hidden]) *,
       [data-app-shell-active-page="false"] *)
   ) {
@@ -457,11 +493,83 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
       --app-shell-panel-background:transparent!important;
       /* The shell variable stops at the tab. Nested tools keep their surface. */
       & [role="tabpanel"][data-app-shell-tab-panel-controller="right"] { --app-shell-panel-background:initial; }
-      & [role="tabpanel"][data-app-shell-tab-panel-controller="right"]:is(
-        [data-tab-id^="sidechat:"],[data-tab-id^="sidechat-loading:"],[data-tab-id^="sidechat-failed:"]
-      ):not(.hidden,.invisible,[hidden],[inert],[aria-hidden="true"]) {
-        background-color:var(--cp-sidechat-veil,var(--cp-veil,transparent))!important;
-      }
+    }
+  }
+  /* A portalled tab need not have an <aside> or a shell wrapper. Paint its
+     own reading contrast exactly once. Work can also be a standalone pane. */
+  html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-side-chat="off"]) #root :is(
+    [role="tabpanel"][data-app-shell-tab-panel-controller="right"]:is(
+      [data-tab-id^="sidechat:"],[data-tab-id^="sidechat-loading:"],[data-tab-id^="sidechat-failed:"]
+    ),
+    [data-work-side-chat="true"]:not([data-tab-id],[role="tabpanel"][data-app-shell-tab-panel-controller="right"] *,[data-work-side-chat="true"] *)
+  ):not(.hidden,.invisible,[hidden],[inert],[aria-hidden="true"],[hidden] *,[inert] *,
+    [data-state="inactive"],[data-state="inactive"] *,
+    [aria-hidden="true"]:not(#root,body[data-scroll-locked] [data-aria-hidden]) *,
+    [data-app-shell-active-page="false"] *) {
+    background-color:var(--cp-sidechat-veil,var(--cp-veil,transparent))!important;
+  }
+}
+
+/* Desktop settings can be a portal outside #root or a full settings page.
+   Keep a single translucent sheet over the original wallpaper. In particular
+   do not make --color-surface transparent. Fields, footers and confirmation
+   dialogs use it too. Keep the native modal scrim and keyboard behaviour. */
+@media screen and (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
+  html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-skin="host"]) {
+    --cp-settings-opacity:73%;
+    &[data-codex-prism-theme="light"] { --cp-settings-opacity:79%; }
+    &[data-codex-prism-reading="strong"] { --cp-settings-opacity:88%; }
+    & .settings-dialog,
+    & #root [data-settings-panel]:not(.settings-dialog *,[role="dialog"] *,[role="alertdialog"] *)
+      [class~="electron:bg-surface"].h-full.flex-col:not(
+        [role="dialog"] *,[role="alertdialog"] *,[data-settings-panel] [class~="electron:bg-surface"].h-full.flex-col *
+      ) {
+      background-color:color-mix(in srgb,var(--cp-bg) var(--cp-settings-opacity),transparent)!important;
+      color-scheme:var(--cp-scheme)!important;
+      color:var(--cp-ink)!important;
+      --color-text:var(--cp-ink)!important;
+      --color-text-emphasis:var(--cp-ink)!important;
+      --color-text-secondary:var(--cp-muted)!important;
+      --color-text-tertiary:var(--cp-dim)!important;
+      --app-color-text-foreground:var(--cp-ink)!important;
+      --app-color-text-foreground-secondary:var(--cp-muted)!important;
+      --app-color-text-foreground-tertiary:var(--cp-dim)!important;
+    }
+    & .settings-dialog .settings-dialog-content,
+    & .settings-dialog [data-settings-search-root][class~="electron:bg-surface"]:has(> [data-profile-scroll]) {
+      background-color:transparent!important;
+    }
+    & .settings-dialog .settings-dialog-sidebar {
+      background-color:color-mix(in srgb,var(--cp-side) 24%,transparent)!important;
+    }
+    /* The sheet uses Prism ink. Older opaque child surfaces can keep a
+       fixed native background even when Prism has the opposite polarity.
+       Restore a native pair only at those boundaries. Leave buttons,
+       fields and independently themed widgets in charge of their colors. */
+    &[data-theme="dark"] { --cp-native-sheet-scheme:dark; }
+    &[data-theme="light"] { --cp-native-sheet-scheme:light; }
+    &:is([data-theme="dark"][data-codex-prism-theme="light"],
+         [data-theme="light"][data-codex-prism-theme="dark"])
+      :is(.settings-dialog,#root [data-settings-panel] .h-full.flex-col[class~="electron:bg-surface"])
+      :where(div,section,article,footer):is(.card,.surface,[class~="electron:bg-surface"]):not(
+        .settings-dialog-content,[data-settings-search-root],[data-theme],[data-theme] [data-theme] *
+      ) {
+      color-scheme:var(--cp-native-sheet-scheme);
+      --color-surface:light-dark(#f6f7fa,#191a1f);
+      --color-text:light-dark(#191a1f,#f6f7fa);
+      --color-text-emphasis:var(--color-text);
+      --color-text-secondary:color-mix(in srgb,var(--color-text) 86%,var(--color-surface));
+      --color-text-tertiary:color-mix(in srgb,var(--color-text) 80%,var(--color-surface));
+      color:var(--color-text);
+    }
+    /* Radix has already suspended the workspace underneath this modal.
+       Do not show message text through the sheet. Keep the workspace
+       mounted, in place, with its own scroll and accessibility state. */
+    & body:has(.settings-dialog[role="dialog"][aria-modal="true"]:not(
+      :is([hidden],[inert],.hidden,.invisible,[data-state="closed"],[data-state="inactive"],[data-app-shell-active-page="false"]),
+      :is([hidden],[inert],.hidden,.invisible,[data-state="closed"],[data-state="inactive"],[data-app-shell-active-page="false"]) *
+    )) #root:is([aria-hidden="true"],[inert]) [data-app-shell-workspace-row]:not(:has(.settings-dialog)) {
+      opacity:0!important;
     }
   }
 }
@@ -484,17 +592,17 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
     --cp-side-density:max(var(--codex-prism-panel-alpha),1 - (1 - var(--cp-side-floor)) / var(--cp-wall-pass));
     /* The suggestion is deliberately dimmer than a committed character. */
     --cp-editor-density:max(var(--codex-prism-panel-alpha),.62);
+    /* A side tab mounted beside main never receives main's own chat tint.
+       A tab inside it already does. Never count that layer twice. */
+    --cp-sidechat-veil:color-mix(in srgb,var(--cp-bg)
+      max(0%,100% - 100% * (1 - var(--cp-floor)) / var(--cp-wall-pass)),transparent);
+    & #root [data-app-shell-main-surface] { --cp-sidechat-veil:var(--cp-veil); }
     &[data-codex-prism-theme="light"] {
       --cp-floor:.77;
       --cp-side-floor:.80;
       --cp-editor-density:max(var(--codex-prism-panel-alpha),.68);
       --cp-menu-opacity:.95;
       &[data-codex-prism-reading="strong"] { --cp-floor:.87; --cp-side-floor:.87; }
-      /* A side tab mounted beside main never receives main's own chat tint.
-         A tab inside it already does. Never count that layer twice. */
-      --cp-sidechat-veil:color-mix(in srgb,var(--cp-bg)
-        max(0%,100% - 100% * (1 - var(--cp-floor)) / var(--cp-wall-pass)),transparent);
-      & #root [data-app-shell-main-surface] { --cp-sidechat-veil:var(--cp-veil); }
       & #root [data-app-shell-main-surface] [data-markdown-text-style] { text-shadow:none; }
       /* Tint the frosted strip once. In Clear mode group the short labels
          together so each button keeps its native hover and focus fill. */
@@ -533,13 +641,13 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
         [data-markdown-text-style="assistant-message"],[data-user-message-bubble]),
       html[data-codex-prism-theme="light"] :has([data-composer-placement="home"],[data-responsive-home-utility-bar])
     ) {
-      --cp-in:max(0px,calc(50% - var(--thread-content-max-width,54rem) / 2 - 1rem));
+      /* On a split window a nominal 48rem transcript may have wider
+         full-width rows. Keep their text out of the outer fade. */
+      --cp-in:clamp(0px,50% - max(440px,31rem),10%);
       --cp-out:max(calc(var(--cp-in) / 6),calc(var(--cp-in) - min(12vw,10rem)));
-      /* A wide table or a full-width transcript can outgrow the advertised
-         width (sometimes 'none'). Keep at least 91% of the extra tint at
-         either edge. A soft falloff can end outside a narrow split pane. */
-      &:where(html[data-codex-prism-theme="light"] *) {
-        --cp-in:clamp(0px,50% - max(440px,31rem),10%);
+      /* Keep the original feather in dark mode. Extend the wash to both
+         edges on light paper and in the explicitly stronger reading mode. */
+      &:where(html[data-codex-prism-theme="light"] *,html[data-codex-prism-reading="strong"] *) {
         --cp-out:calc(var(--cp-in) - clamp(9rem,14vw,16rem));
         --cp-veil-edge:color-mix(in srgb,var(--cp-veil) 91%,transparent);
       }

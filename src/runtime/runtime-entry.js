@@ -1,6 +1,7 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 */
-let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, styleEl;
+let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, heat, styleEl;
 let thumbs = Object.create(null);
 const lifetime = new AbortController();
 const reducedQuery = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -44,6 +45,32 @@ function viewPreferences() {
   const sideKey='codex-prism:side-chat-v1';
   // Independent of the two host video preferences, including on rollback.
   const motionKey='codex-prism:continuous-motion-v1';
+  // Keep the switches independent so concurrent changes in two windows
+  // cannot overwrite each other. An absent key always gives R6 behaviour.
+  const features={
+    hideNativeRing:'codex-prism:hide-native-ring-v1',
+    portraitFit:'codex-prism:portrait-fit-v1',
+    threadDrift:'codex-prism:thread-drift-v1',
+  };
+  function readFeature(name) {
+    try { return win.localStorage.getItem(features[name])==='on'; }
+    catch { return false; }
+  }
+  const choices=Object.fromEntries(Object.keys(features).map(k=>[k,readFeature(k)]));
+  function feature(name,value,persist=true) {
+    if(disposed || !Object.hasOwn(features,name))return;
+    const next=!!value;
+    if(persist)try {
+      if(next)win.localStorage.setItem(features[name],'on');
+      else win.localStorage.removeItem(features[name]);
+    } catch { dock?.toast(text('仅在当前窗口生效','This change applies to this window only.')); }
+    if(choices[name]===next)return;
+    choices[name]=next;
+    if(name==='portraitFit')paper?.syncPortrait();
+    if(name==='threadDrift')effects?.syncDrift();
+    if(name==='hideNativeRing')effects?.syncControls();
+    dock?.apply();
+  }
   function readMotion() {
     try { return win.localStorage.getItem(motionKey)!=='off'; }
     catch { return true; }
@@ -155,6 +182,9 @@ function viewPreferences() {
     if(sendHost({type:'resetConfig'})){
       clear();clearSwitches();dock.resetTrigger();
       sideBackground(true);contrast('auto');setContinuousMotion(true);
+      for(const name of Object.keys(features))feature(name,false);
+      if(heat && (heat.prefs.enabled || heat.prefs.show || heat.prefs.range!=='365'))
+        heat.change({enabled:false,show:false,range:'365'});
     }
     else dock.offline();
   }
@@ -201,6 +231,9 @@ function viewPreferences() {
     const all=event.key===null, removed=all || event.newValue===null;
     const syncUsage=(all || event.key===usageKey) && (oldUsage || (pending && removed));
     const syncView=(all || event.key===key) && (legacy || (saved && removed));
+    for(const name of Object.keys(features)){
+      if(all || event.key===features[name])feature(name,readFeature(name),false);
+    }
     if(all || event.key===motionKey)setContinuousMotion(readMotion(),false);
     if(all || event.key===sideKey){
       const next=readSide();
@@ -226,7 +259,9 @@ function viewPreferences() {
     }
     if((syncUsage || syncView) && dock)applyAll();
   });
-  return {receive,save,reset,contrast,sideBackground,setContinuousMotion,
+  return {receive,save,reset,contrast,sideBackground,setContinuousMotion,feature,
+    get hideNativeRing(){return choices.hideNativeRing;},get portraitFit(){return choices.portraitFit;},
+    get threadDrift(){return choices.threadDrift;},
     get continuousMotion(){return continuousMotion;},get reading(){return reading;},get sideChat(){return sideChat;}};
 }
 const preferences=viewPreferences();
@@ -248,6 +283,7 @@ function patchConfig(patch, save = true) {
 
 function applyAll(refreshDock = true) {
   if (disposed) return;
+  syncUsagePreferences();
   const on = config.enabled;
   const attrs = {
     enabled: +on, palette: config.darkPalette, 'light-preset': config.lightPreset,
@@ -269,6 +305,7 @@ function applyAll(refreshDock = true) {
   paper.apply(config);
   colors.apply(paper.media);
   caret.apply();
+  heat?.apply();
   effects.apply();
   if (refreshDock) dock.apply();
 }
@@ -277,13 +314,16 @@ function dispose() {
   if (disposed) return;
   disposed = true;
   lifetime.abort();
-  for (const object of [dock, effects, mascot, caret, colors, paper]) {
+  for (const object of [dock, effects, heat, mascot, caret, colors, paper]) {
     try { object?.destroy(); } catch (error) { console.warn('Prism cleanup', error.name); }
   }
   styleEl?.remove();
   // The host may preserve cloned, inactive pages across route transitions.
-  for (const el of doc.querySelectorAll('[data-codex-prism-prism-box], [data-codex-prism-prism-mirror], [data-cp-stage-parent]')) {
-    for (const attr of ['data-codex-prism-prism-box','data-codex-prism-prism-mirror','data-cp-stage-parent']) el.removeAttribute(attr);
+  clearUsageClones(doc);
+  doc.querySelectorAll('#codex-prism-heatmap,.cp-usage,.cp-cache-details').forEach(el=>el.remove());
+  const markers=['data-codex-prism-prism-box','data-codex-prism-prism-mirror','data-cp-stage-parent','data-cp-pet-clearance','data-cp-side-composer'];
+  for (const el of doc.querySelectorAll(markers.map(a=>'['+a+']').join(','))) {
+    for (const attr of markers) el.removeAttribute(attr);
   }
   for (const name of de?.getAttributeNames() || []) if (name.startsWith('data-codex-prism-')) de.removeAttribute(name);
   for (const name of [...(de?.style || [])]) if (name.startsWith('--codex-prism-')) de.style.removeProperty(name);
@@ -304,6 +344,9 @@ function boot() {
     colors = mountWallpaperColors();
     caret = mountSmoothCaret();
     mascot = mountMascotCompanion();
+    // A running R6 service launched from an unpacked git checkout can
+    // see the new UI before a restart gives it the updated file manifest.
+    if(typeof mountTokenCalendar==='function')heat=mountTokenCalendar();
     effects = mountConversation();
     dock = mountPrismDock();
     const hostChanges = new MutationObserver(() => excluded() ? dispose() : applyAll());

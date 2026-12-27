@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · desktop renderer regressions.
  * Run with npm run test:renderer. Only this optional suite uses playwright-core.
@@ -102,7 +103,7 @@ for (const language of ['zh-CN','en']) test('System preserves visible attributio
     assert.equal(await link.evaluate(a=>a.matches(':focus') && a.clientWidth>0),true);
   }
   const dock=page.locator('#prism-panel');
-  assert.match(await dock.innerText(),/Codex Prism R6/);
+  assert.match(await dock.innerText(),/Codex Prism R7/);
   if (ACTIVE_PROJECT) {
     const releases=dock.locator('.update-card a');
     assert.equal(await releases.getAttribute('href'),'https://github.com/'+ACTIVE_PROJECT+'/releases');
@@ -2979,7 +2980,7 @@ test('full installs explain why only in the checking dock and allow reopening wi
   await report('checking');
   await report('incompatible');
   assert.match(await dialog.innerText(),/无法替换启动器/);
-  assert.match(await dialog.innerText(),/Codex-Prism-R6-macOS-arm64.zip/);
+  assert.match(await dialog.innerText(),/Codex-Prism-R7-macOS-arm64.zip/);
   assert.match(await dialog.innerText(),/⌘Q/);
   assert.doesNotMatch(await dialog.innerText(),/麦克风/);
   const link=dialog.getByRole('link',{name:'打开发布页'});
@@ -3642,7 +3643,7 @@ test('activity-only frames skip composer scans, mixed updates still bind the rep
   assert.deepEqual(result,{states:['editing','testing','editing','testing','approval','running'],quiet:0,rebound:true,phase:'testing'});
 });
 
-test('main task, pets and usage stay with the main composer while Side Chat streams or receives focus',async t=>{
+test('Side Chat has local optics and usage while the only task and pet stay with the main composer',async t=>{
   const page=await usageFixture(t);
   await hostPatch(page,{motionLevel:'smooth'});
   await page.evaluate(()=>{
@@ -3667,14 +3668,16 @@ test('main task, pets and usage stay with the main composer while Side Chat stre
       const side=document.querySelector('#side');
       return {
         focused:side.contains(document.activeElement),
-        sideDecorations:side.querySelectorAll('#codex-prism-mascot-host,.cp-usage,.cp-glass-light,.cp-prism-rim-cv,[data-cp-distant]').length,
+        sideDecorations:side.querySelectorAll('#codex-prism-mascot-host,#codex-prism-task-island,.cp-task-flow,[data-cp-distant]').length,
+        ownUsage:side.querySelectorAll('.cp-usage[data-cp-scope="side"]').length,
+        ownGlass:side.querySelectorAll('.cp-glass-light').length,ownRim:side.querySelectorAll('.cp-prism-rim-cv').length,
         primaryGlass:!!document.querySelector('#primary .cp-glass-light'),
         primaryUsage:document.querySelector('#primary .cp-usage-cache b')?.textContent,
         phase:document.querySelector('#codex-prism-task-island')?.dataset.phase,
         workbench:document.querySelector('#primary').parentElement.querySelector('#codex-prism-mascot-host')?.dataset.workbench,
       };
     });
-    assert.deepEqual(data,{focused:true,sideDecorations:0,primaryGlass:true,primaryUsage:'76%',phase:'editing',workbench:'editing'});
+    assert.deepEqual(data,{focused:true,sideDecorations:0,ownUsage:1,ownGlass:1,ownRim:1,primaryGlass:true,primaryUsage:'76%',phase:'editing',workbench:'editing'});
   };
   await page.evaluate(()=>report());
   await check();
@@ -3698,7 +3701,8 @@ test('main task, pets and usage stay with the main composer while Side Chat stre
     primary.dataset.finalResponse='true';
   });
   await page.waitForSelector('#codex-prism-task-island[data-phase=done]',{timeout:2000});
-  assert.equal(await page.locator('#side [data-cp-distant],#side #codex-prism-mascot-host,#side .cp-usage').count(),0);
+  assert.equal(await page.locator('#side [data-cp-distant],#side #codex-prism-mascot-host,#side #codex-prism-task-island').count(),0);
+  assert.equal(await page.locator('#side .cp-usage[data-cp-scope="side"]').count(),1);
 });
 
 test('smooth caret reuses layout observers while typing and discovers replaced shell elements',async t=>{

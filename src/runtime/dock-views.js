@@ -1,3 +1,4 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* macOS port · modified 2026-12-17 · GPL-3.0-only */
 /* Codex Prism Dock · GPL-3.0-only · 2026-12-14
@@ -167,17 +168,61 @@ function readingContrast() {
     ['manual',text('手动','Manual')],['auto',text('自动','Auto')],['strong',text('增强','High')]
   ],current,preferences.contrast,'wide'),note(help));
 }
+function featureOption(key,label,hint) {
+  const control=toggle(label,preferences[key],on=>preferences.feature(key,on),hint);
+  control.dataset.setting=key;
+  return line(label,control);
+}
+function palettePoster(){
+  // Reuse the cached gallery tile. Do not open imported files, read the
+  // current video frame or create an extra decoder to show four previews.
+  const wp=config.wallpaper;
+  if(!wp.enabled)return '';
+  if(wp.scene)return sceneImage(wp.scene);
+  if(wp.file===catalogs.spectrum.file)return catalogs.videoPreview;
+  const small=thumbs[wp.file];
+  return typeof small==='string' && small.startsWith('data:image/jpeg;base64,')?small:'';
+}
+function paletteModel(key,poster) {
+  const [variant,base,ink,accent]=nativePalettes[key], light=variant==='light';
+  const wp=config.wallpaper;
+  const image=el('div','model');
+  image.setAttribute('aria-hidden','true');
+  image.style.setProperty('--base',base);
+  image.style.setProperty('--stroke',ink);
+  image.style.setProperty('--beam',nativeAccents[config.accent]?.[+light] || accent);
+  if(poster) {
+    const photo=el('img','model-wall');
+    photo.alt='';photo.decoding='async';photo.src=poster;
+    photo.style.objectPosition=wp.position;
+    photo.style.objectFit=wp.fit;
+    // Match the reading mask at the centre of the conversation.
+    const pass=(1-wp.dim/100)*(1-wp.convOverlay/100);
+    const floor=preferences.reading==='strong'?(light?.87:.83):preferences.reading==='auto'?(light?.77:.70):0;
+    photo.style.opacity=Math.min(pass,(1-floor)*(.8+.2*pass));
+    if(wp.blur>0)photo.style.filter='blur('+Math.min(2,wp.blur/9)+'px)';
+    image.append(photo);
+  }
+  const rail=el('div','model-side',el('i'),el('i'),el('i'),el('i'));
+  const reply=el('div','model-sample',el('span','','Aa'),el('i'),el('i'));
+  const chat=el('div','model-chat',el('b'),reply,el('div','model-input',el('span')));
+  image.append(rail,chat);
+  return image;
+}
 function appearanceView(ui) {
   const usageToggle=(key,label,help)=>line(label,toggle(label,config[key],on=>patchConfig({[key]:on}),help));
   const themes = el('div','theme-grid');
   const auto = config.themeMode === 'auto';
   const native = palette() === 'host';
+  const poster=palettePoster();
+  themes.setAttribute('role','group');
+  themes.setAttribute('aria-label',poster?text('当前壁纸的静态配色预览','Palette previews with a still wallpaper'):text('深浅配色预览','Dark and light palette previews'));
   for (const [key,variant,name] of [
-    ['obsidian','dark',text('黑曜','Obsidian')],['warm','dark',text('暖炭','Charcoal')],
-    ['crystal','light',text('冷晶','Crystal')],['alabaster','light',text('暖白','Alabaster')],
+    ['obsidian','dark',text('黑曜','Obsidian')],['crystal','light',text('冷晶','Crystal')],
+    ['warm','dark',text('暖炭','Charcoal')],['alabaster','light',text('暖白','Alabaster')],
   ]) {
     const selected = palette() === key;
-    const image = el('div','model',el('div','model-side',el('i'),el('i'),el('i')),el('div','model-chat',el('b'),el('i'),el('i'),el('div','model-input',el('span'))));
+    const image=paletteModel(key,poster);
     const label = el('span','model-name',icon(variant==='dark'?'moon':'sun',14),name,selected && el('span','checked',icon('check',13)));
     const b = button('theme-card',name,() => {
       patchConfig({ enabled:true, themeMode:auto && mode()===variant ? 'auto' : variant, [variant==='dark'?'darkPalette':'lightPreset']:key });
@@ -223,6 +268,8 @@ function appearanceView(ui) {
     readingContrast(),surfaces,
     card(heading(text('对话用量','Conversation usage')),
       usageToggle('contextCapsule',text('上下文胶囊','Context capsule'),text('显示这次对话已使用的上下文比例。','Show how much of the context window this chat has used.')),
+      featureOption('hideNativeRing',text('隐藏原生上下文环','Hide native context ring'),
+        text('仅隐藏 Codex 自带的上下文指示环，不会关闭 Prism 的用量显示。','Hide the built-in context ring independently of Prism metrics.')),
       usageToggle('cacheHitRate',text('缓存命中率','Cache hit rate'),text('显示输入 token 中命中缓存的比例，可选会话累计或本次请求。','Show the share of input tokens served from cache for the session or the latest request.')),
       config.cacheHitRate && segments(text('缓存统计范围','Cache scope'),[
         ['session',text('会话累计','Session')],['request',text('本次请求','Latest request')]],
@@ -232,6 +279,7 @@ function appearanceView(ui) {
       usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS'),text('显示两次用量更新之间平均每秒输出的 token 数，包含等待时间。','Show average output tokens per second between reports, including waits.')),
       config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。样本不足时显示 —。',
         'TPS counts output tokens per second between usage reports, including waits. A dash means there is not enough data.'))),
+    ...(heat?[calendarSettings(ui)]:[]),
     card(line(el('span','tint-label',autoLabel,tintStrip),
           toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}),
             text('从壁纸提取强调色。手动选择强调色会关闭自动取色。','Pick an accent from the wallpaper. Choosing an accent manually overrides it.'))),
@@ -245,6 +293,8 @@ function appearanceView(ui) {
     card(line(glow,toggle(glow,config.ambientGlow,v=>patchConfig({ambientGlow:v}),
       text('显示输入框附近的柔和光晕。字符波纹可单独设置。','Show a soft glow near the input box. Character ripples have a separate setting.'))),slider(text('光效强度','Intensity'),'intensity',100),
       line(text('字符波纹','Character ripples'),segments(text('字符波纹','Character ripples'),[['off',text('关闭','Off')],['home',text('新对话','New chat')],['all',text('全部','All')]],config.ripple,v=>patchConfig({ripple:v}))),
+      config.ripple==='all' && featureOption('threadDrift',text('对话中缓慢漂移','Slow drift in conversations'),
+        text('鼠标静止时让字符缓慢变化。关闭后只响应交互，保留新对话中的漂移。','Keep characters moving slowly between interactions. New chats always retain their drift.')),
       note(config.performanceMode ? text('要显示字符波纹，请先关闭「动效 → Prism 轻量模式」。','Turn off Lightweight Prism in Motion to show character ripples.') :
         !config.intensity ? text('光效强度为 0，调高后才能看到字符波纹。','Raise intensity above zero to see character ripples.') :
         !moving() ? text('当前只显示静态字符。启用「顺滑」或「灵动」并允许系统动画后，字符才会动。','For moving characters, select Smooth or Ultra and allow system animations.') :
@@ -334,6 +384,8 @@ function wallpaperView(ui) {
     card(heading(text('光学调节','Optics')),
       ...[['dim',text('底色遮罩','Tint'),90],['blur',text('景深模糊','Blur'),24],['panelAlpha',text('面板浓度','Panels'),100],['bubbleAlpha',text('气泡浓度','Bubbles'),100],['convOverlay',text('对话蒙版','Chat mask'),85]].map(([key,label,max])=>slider(label,key,max,'wallpaper',key==='blur'?'px':'%'))),
     card(line(fit,segments(fit,[['cover',text('铺满','Cover')],['contain',text('完整','Contain')]],wp.fit,v=>update({fit:v}))),
+      featureOption('portraitFit',text('竖屏壁纸完整显示','Fit portrait wallpapers'),
+        text('完整保留竖版图片和视频，用画面色彩填充留白。横版壁纸仍按上方选项显示。','Fit the whole portrait image or video and tint the margins. Landscape wallpapers keep the selected fit.')),
       segments(pos,[['left','←'],['top','↑'],['center',text('居中','Center')],['bottom','↓'],['right','→']],wp.position,v=>update({position:v}),'wide'),
       line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v}),
         text('切换到其他窗口时暂停视频壁纸。只影响视频，不影响字符波纹。','Pause video wallpaper when switching windows. Character ripples are controlled separately.'))),
@@ -584,7 +636,7 @@ function updateCard(ui) {
   const busy=['checking','fetching','applying'].includes(phase);
   const size=Math.ceil(bytes/1024)+' KB';
   const messages={
-    idle:['手动查询 R6 的 GitHub 正式版。确认后下载并验证签名。','Check R6 releases on GitHub. Confirm to download and verify a signed interface.'],
+    idle:['手动查询 R7 的 GitHub 正式版。确认后下载并验证签名。','Check R7 releases on GitHub. Confirm to download and verify a signed interface.'],
     checking:['正在检查 GitHub 正式版…','Checking GitHub for releases…'],
     current:published && published!==current ?
       ['本机界面版本高于 GitHub 正式版 v'+published+'，已保留本机版本。','Your local UI is newer than the GitHub release v'+published+'. No changes made.'] :
@@ -646,8 +698,8 @@ function creditsCard() {
       credit(text('桌面版','Desktop port'),'XiGuaOhh/codex-prism','XiGuaOhh / Codex Prism'),
       credit(text('原作','Original'),'RMvdesi/obsidian-prism','RMvdesi / Obsidian Prism')),
     note('© 2026 RMvdesi · 0DNANCY · AG Pulse · LLYSH-HANNARI · yiheng8023 · chimney'),
-    note(text('R6 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
-      'R6 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
+    note(text('R7 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
+      'R7 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
     note(text('许可和完整署名见源码根目录或应用包内 Contents/Resources/Prism 中的文件。',
       'See these files in the source root or Contents/Resources/Prism inside the app.')),
     el('code','source','LICENSE · NOTICE · THIRD_PARTY_NOTICES.md'));
@@ -664,9 +716,10 @@ function systemView(ui) {
     card(heading(text('入口位置','Button position'),
       button('chip',text('恢复入口位置','Reset button position'),ui.resetTrigger,icon('undo',13),text('回到标题栏','Reset'))),
       note(text('拖动棱镜图标即可移位，按 Esc 取消。聚焦图标后可用方向键微调，按住 ⇧ 每次移动 10 像素。','Drag the prism to move it. Esc cancels. With the button focused, use arrow keys to move by 1 px or hold ⇧ for 10 px.'))),
-    card(heading('Codex Prism R6',el('span','metric','v'+UI_VERSION)),
-      note(text('macOS 独立修改版 · 2026-12-26','Independent macOS fork · 2026-12-26')),
-      !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版 R6 替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a new R6 build.')),
+    card(heading('Codex Prism R7',el('span','metric','v'+UI_VERSION)),
+      note(text('macOS 独立修改版 · 2026-12-27','Independent macOS fork · 2026-12-27')),
+      (UI_VERSION==='0.3.8' || !heat) && note(text('R7 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R7。','R7 interface loaded. After your tasks finish, quit with ⌘Q and reopen Codex Prism to load all R7 components.')),
+      !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版 R7 替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a new R7 build.')),
       note(text('要恢复原界面，退出后从官方图标启动。','Quit and reopen from the official app icon to run without Prism.')),
       el('code','source',text('界面标识 ','UI build ')+VERSION)),
     ...(catalogs.releaseProject ? [updateCard(ui)] : []),

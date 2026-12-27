@@ -1,5 +1,7 @@
+/* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
-/* Codex Prism · GPL-3.0-only · 2026-12-14
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Styles stay scoped to the composer and its two native portals. */
 html[data-codex-prism-enabled="1"] {
   --cp-action-end:color-mix(in oklab,var(--cp-tint) 74%,var(--cp-ink));
@@ -155,7 +157,18 @@ html[data-codex-prism-enabled="1"] [data-composer-surface-variant] .cp-usage {
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-ink) 9%,transparent);
   /* Above the native composer body (10) and below the caret and rim. */
   &[data-cp-stats="inline"] { position:absolute; z-index:11; transform:translate(-100%,-50%); }
+  &[data-cp-stats="collapsed"] {
+    position:absolute; visibility:hidden; pointer-events:none; inset:0 auto auto 0; overflow:hidden;
+    & * { pointer-events:none; }
+  }
   &[data-cp-stats="row"] { position:static; margin:0 auto 8px; flex-wrap:wrap; justify-content:center; border-radius:12px; }
+  /* Keep the narrow Side Chat composer in normal flow. The three metrics
+     can wrap independently without shrinking the native buttons or editor. */
+  &[data-cp-scope="side"][data-cp-stats="row"] {
+    order:99; align-self:center; position:relative; z-index:11; margin-block-start:2px;
+  }
+  /* Keep intrinsic width constant when switching from row to inline. */
+  &[data-cp-scope="side"] > span { padding-inline:5px; gap:3px; }
   & > span { display:inline-flex; align-items:center; gap:4px; padding:0 8px; }
   & > span > span { color:color-mix(in srgb,currentColor 82%,transparent); }
   & > span > b { font:inherit; font-weight:620; }
@@ -168,6 +181,7 @@ html[data-codex-prism-enabled="1"] [data-composer-surface-variant] .cp-usage {
     background:linear-gradient(color-mix(in srgb,var(--cp-load) 13%,transparent) 0 0) 0 0 / var(--cp-pct) 100% no-repeat,
       color-mix(in srgb,var(--cp-load) 7%,transparent);
   }
+  & .cp-usage-context[data-cp-estimated] > b::before { content:"≈"; margin-inline-end:1px; }
   & .cp-usage-speed > b { min-width:4ch; text-align:right; }
   & .cp-usage-cache > b { min-width:4.5ch; text-align:center; }
 }
@@ -177,14 +191,13 @@ html[data-codex-prism-enabled="1"] .cp-usage-cache {
   &:focus-visible { outline:2px solid var(--cp-tint); outline-offset:1px; }
 }
 /* A body portal keeps the comparison clear of the scrollable composer. */
-html[data-codex-prism-enabled="1"] #codex-prism-cache-details {
+html[data-codex-prism-enabled="1"] :is(#codex-prism-cache-details,.cp-cache-details[data-cp-scope="side"]) {
   position:fixed; z-index:2147483638; box-sizing:border-box; pointer-events:auto;
+  overflow:auto; overscroll-behavior:contain;
   width:min(310px,calc(100vw - 16px)); padding:14px 16px 16px; border-radius:15px;
   background:var(--cp-float); color:var(--cp-ink); box-shadow:var(--cp-float-shadow);
   font:500 12px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
   text-align:start; direction:ltr; -webkit-app-region:no-drag;
-  &::before { content:""; position:absolute; inset:auto 0 -9px; height:10px; }
-  &[data-side="bottom"]::before { inset:-9px 0 auto; }
   & .cp-cache-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px; }
   & .cp-cache-heading strong { font-size:13px; font-weight:650; }
   & .cp-cache-heading span { font-size:11px; opacity:.72; }
@@ -207,6 +220,11 @@ html[data-codex-prism-enabled="1"] [data-cp-context] {
   & svg circle { stroke:currentColor!important; }
   & svg circle[stroke-dasharray] { opacity:1; transition:stroke-dashoffset var(--cp-fly) ease; }
 }
+/* Keep native tooltip geometry while giving up all pointer hit testing. */
+html[data-codex-prism-enabled="1"] [data-cp-context][data-cp-context-source="prism"] {
+  &, & * { visibility:hidden!important; pointer-events:none!important; }
+}
+html[data-codex-prism-enabled="1"] .cp-usage-context { cursor:help; }
 html[data-codex-prism-enabled="1"] [role="tooltip"][data-cp-context-panel] {
   background:var(--cp-float)!important; color:var(--cp-ink)!important;
   box-shadow:var(--cp-float-shadow)!important; border-radius:14px!important;
