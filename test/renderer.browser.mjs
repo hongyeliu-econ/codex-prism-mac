@@ -2080,6 +2080,17 @@ async function playingPaper(t,overrides={},pauseMode=true) {
 }
 
 const motionSwitch=page=>page.locator('[data-focus="continuous-motion"]');
+// The wallpaper cache needs two actual animated moves. On a slow compositor
+// elapsed time alone doesn't guarantee even one frame between keystrokes.
+async function typeWithGlides(page,text,interval=68){
+  for(const ch of text){
+    await page.keyboard.insertText(ch);
+    await Promise.all([
+      page.waitForTimeout(interval),
+      page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)))
+    ]);
+  }
+}
 const liveSettings={...workSettings,liquidGlass:true,glassStrength:54,smoothCaret:true,
   inputPriority:true,freezeOnScroll:true,adaptiveFps:true,onDemand:true,smartVideo:true,
   mascot:{...workSettings.mascot,habitat:'lamp',snow:true}};
@@ -2284,8 +2295,9 @@ test('continuous motion changes mid-IME and scroll release the paused frame and 
     document.querySelector('video').paused,!!document.querySelector('[data-cp-scrolling]'),
     !!document.querySelector('[data-cp-scroll-hold]'),!!document.querySelector('[data-cp-caret-frame]')]);
   const run=[false,false,false,false];
+  await page.waitForSelector('.cp-smooth-caret[data-codex-prism-caret-visible="1"]');
   await editor.dispatchEvent('compositionstart');
-  for(const s of 'abc'){await page.keyboard.insertText(s);await page.waitForTimeout(78);}
+  await typeWithGlides(page,'abc',78);
   assert.equal(await video.evaluate(v=>v.paused),true);
   const canHold=await page.evaluate(()=>!!HTMLElement.prototype.startViewTransition && !!window.ViewTransition?.prototype?.waitUntil);
   if(canHold)await page.waitForSelector('[data-cp-caret-frame]',{state:'attached'});
@@ -2460,9 +2472,7 @@ const caretPaper = async t => {
   await page.waitForSelector('.cp-smooth-caret[data-codex-prism-caret-visible="1"]');
   await page.waitForTimeout(60);
   const active=()=>layer.evaluate(node=>node.hasAttribute('data-cp-caret-frame') && node.activeViewTransition?.transitionRoot===node);
-  const type=async s=>{
-    for(const c of s){await page.keyboard.insertText(c);await page.waitForTimeout(68);}
-  };
+  const type=s=>typeWithGlides(page,s);
   const hold=async ()=>{
     await editor.dispatchEvent('compositionstart');
     await type('abc');
@@ -2683,12 +2693,7 @@ test('unavailable or rejected wallpaper caching never blocks typing or starts a 
   await layer.evaluate(target=>{
     target.startViewTransition=()=>{window.frameAttempts++;throw Error('capture rejected');};
   });
-  // Capture requires two distinct animated moves. A slow compositor can
-  // coalesce several keys into one frame, particularly just after focus.
-  for(const ch of 'defg'){
-    await page.keyboard.insertText(ch);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
-  }
+  await type('defg');
   assert.equal(await layer.getAttribute('data-cp-caret-frame'),null);
   assert.equal(await page.evaluate(()=>window.frameAttempts),supported?1:0);
   await reset();
