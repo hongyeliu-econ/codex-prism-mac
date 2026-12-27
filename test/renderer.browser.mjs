@@ -2669,8 +2669,13 @@ test('unavailable or rejected wallpaper caching never blocks typing or starts a 
   const reset=async()=>{
     await editor.blur();
     await editor.focus();
-    await editor.evaluate(ed=>{getSelection().selectAllChildren(ed);getSelection().collapseToEnd();});
-    await page.waitForTimeout(60);
+    // A range collapsed after the paragraph has no caret rectangle.
+    await editor.evaluate(ed=>{
+      const text=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT).lastChild();
+      getSelection().collapse(text,text.length);
+    });
+    await page.waitForSelector('.cp-smooth-caret[data-codex-prism-caret-visible="1"]');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
   };
   await type('abc');
   assert.equal(await layer.getAttribute('data-cp-caret-frame'),null);
@@ -2678,7 +2683,12 @@ test('unavailable or rejected wallpaper caching never blocks typing or starts a 
   await layer.evaluate(target=>{
     target.startViewTransition=()=>{window.frameAttempts++;throw Error('capture rejected');};
   });
-  await type('defg');
+  // Capture requires two distinct animated moves. A slow compositor can
+  // coalesce several keys into one frame, particularly just after focus.
+  for(const ch of 'defg'){
+    await page.keyboard.insertText(ch);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+  }
   assert.equal(await layer.getAttribute('data-cp-caret-frame'),null);
   assert.equal(await page.evaluate(()=>window.frameAttempts),supported?1:0);
   await reset();
