@@ -4,7 +4,7 @@
 
 给兼容的 ChatGPT / Codex 桌面客户端加上动态壁纸、阅读对比度、液态玻璃和像素伙伴。按 **⌥⇧P** 可以切换配色、调整背景或暂时关闭效果。独立启动器不改写官方应用包。
 
-**R7（v0.3.9）是独立修改版，修改日期为 2026-12-27。** 基于 [YZLSHAKE 的 macOS 移植版 v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f)，上游为 [XiGuaOhh / Codex Prism](https://github.com/XiGuaOhh/codex-prism)，原作为 [RMvdesi / Obsidian Prism](https://github.com/RMvdesi/obsidian-prism)。本版由社区独立维护，未获 OpenAI 或上游作者背书。
+**R7（v0.3.10）是独立修改版，修改日期为 2026-12-27。** 基于 [YZLSHAKE 的 macOS 移植版 v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f)，上游为 [XiGuaOhh / Codex Prism](https://github.com/XiGuaOhh/codex-prism)，原作为 [RMvdesi / Obsidian Prism](https://github.com/RMvdesi/obsidian-prism)。本版由社区独立维护，未获 OpenAI 或上游作者背书。
 
 ![暖白主题下的对话、语法高亮、桌宠和阅读对比度开关](docs/images/r7-light.png)
 
@@ -12,12 +12,12 @@
 
 需要 **Apple Silicon Mac、macOS 13 或更高版本、Node.js 22 或更高版本**，以及兼容的官方桌面客户端。应用包也需要 Node.js。将 `ChatGPT.app` 或 `Codex.app` 放在 `/Applications` 或 `~/Applications`。部分同名客户端采用不同的技术架构，启动器只接受签名和应用标识匹配的版本。
 
-1. 获取完整源码，进入含有 `launch.mjs` 的目录。首次使用前请阅读下方的权限说明。
+1. 下载 [R7 应用包](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/Codex-Prism-R7-macOS-arm64.zip) 和 [SHA-256 校验清单](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/SHA256SUMS.txt)，核对后解压到「应用程序」。首次使用前请阅读下方的权限说明。
 2. 保存工作，等待任务完成，按 **⌘Q** 完全退出桌面客户端。
-3. 运行 `node launch.mjs`，或双击 `启动 Prism.command`。运行时无需安装 npm 依赖。
+3. 双击 **Codex Prism.app**，由 Prism 启动客户端。
 4. 按 **⌥⇧P**，或点击标题栏的棱镜。要恢复官方界面，完全退出后从官方图标重新启动。
 
-若已有 `Codex-Prism-R7-macOS-arm64.zip`，请先核对同版的 `SHA256SUMS.txt`，解压后将 **Codex Prism.app** 放入「应用程序」再启动。应用使用本机临时签名，未经 Apple 公证。若系统拦截，请先核实来源，或审阅源码后自行构建。
+也可从完整源码目录运行 `node launch.mjs`，或双击 `启动 Prism.command`。运行时无需安装 npm 依赖。应用使用本机临时签名，未经 Apple 公证。若系统拦截，请先核实来源，或审阅源码后自行构建。
 
 ## 使用 R7
 
@@ -36,13 +36,13 @@
 
 ![主聊天与侧聊的独立用量条](docs/images/r7-side-dark.png)
 
-R7 还修复了缩放和中文组词后的光标位置、会话切换后的计时与用量、窄窗口内桌宠遮挡排队栏等问题。打开壁纸并使用 Prism 配色时，受支持的[客户端设置页](docs/images/r7-settings-dark.png)也会透出壁纸。示例来自离线模拟窗口，使用 R7 渲染代码和内置壁纸。项目、对话和用量均为虚构，实际界面随客户端版本和窗口尺寸变化。
+R7 还修复了缩放和中文组词后的光标位置、会话切换后的计时与用量、窄窗口内桌宠遮挡排队栏等问题。打开壁纸并使用 Prism 配色时，[客户端设置](docs/images/r7-settings-dark.png)与个人资料（Profile）共用同一层壁纸。支持独立资料页、个人预览和右侧资料标签，编辑框与确认弹窗保留底色。示例来自离线模拟窗口，使用 R7 渲染代码和内置壁纸。项目、对话和用量均为虚构，实际界面随客户端版本和窗口尺寸变化。
 
 ## 权限与更新
 
 - 启动器核对客户端签名，通过父子进程的私有调试管道加载界面。**Prism 脚本有能力读取页面内容**，请只运行可信版本。它不开放 TCP 调试端口。macOS 可能把听写等权限请求归到 Prism 名下，按需授权。
 - 配置、日志和导入的壁纸副本保存在 `~/.codex-prism`。阅读对比度、入口位置和部分动效偏好保存在客户端本地。提交反馈前请遮盖账户信息，勿附上原始聊天、配置或日志。
-- [用量热力图](docs/images/r7-home-light.png)仅在开启后统计新的用量回报。它在客户端本机存储偏好与每日数值，无需读取历史对话。统计可能漏计，不能作为账单。隐藏、暂停和清空的区别见[使用说明](使用说明.md)。
+- [用量热力图](docs/images/r7-home-light.png)仅在开启后统计新的用量回报。同一客户端存储区的账号可能共用偏好和每日汇总。统计在本机完成，无需读取历史对话。统计可能漏计，不能作为账单。隐藏、暂停和清空的区别见[使用说明](使用说明.md)。
 - 在 **系统 → 界面热更新** 手动查询本分支的 GitHub 正式版。确认后下载并验证签名。界面更新可离线回退一次。启动器、后台、媒体和更新公钥变更需要更换完整应用。R7 沿用 R6 的独立更新源、公钥及缓存文件名，忽略上游的更新缓存。未配置独立更新源的构建只使用随包界面。
 - 以源码执行时，更新源配置见 [channel.mjs](src/updates/channel.mjs)。更新检查会向 GitHub 发起请求，不需要在客户端保存 GitHub 凭据。
 

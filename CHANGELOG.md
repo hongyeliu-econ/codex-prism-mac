@@ -1,6 +1,16 @@
 # Codex Prism for macOS · R7
 
-## v0.3.9 · R7 · 2026-12-27
+## v0.3.10 · R7 · 2026-12-27
+
+首个公开 R7 版本，包含下文 v0.3.9 的所有更新。使用本分支的 R6 或 R7 可以从「系统 → 界面热更新」检查并安装。来自其他分支的用户请使用完整应用包。
+
+- 独立 Profile 页、个人资料预览和右侧资料标签沿用客户端设置的壁纸与阅读对比度，保留滚动标题、编辑表单和确认框的背景。
+- 切换到文件等其他标签时恢复原有面板。右侧打开资料不改变主对话背景，也不增加视频实例。
+- 补充主题切换、标签恢复、缓存页面、无障碍偏好及配色不一致时的测试。说明热力图的本地保留和清理方式。
+
+This first public R7 release includes the changes listed under v0.3.9. Standalone profiles, previews and right-hand profile tabs share the Settings wallpaper and reading contrast. Editing controls and confirmation dialogs keep their own backgrounds. This fork’s R6 and R7 builds can install the signed UI update. Use the full app to switch from another fork.
+
+## v0.3.9 · R7 本机预览版 · 2026-12-27
 
 沿用 R6 的 macOS 启动器和独立更新源。部分界面改动参考 [XiGuaOhh/codex-prism v0.4.7](https://github.com/XiGuaOhh/codex-prism/tree/981e8f1d9e65c40e9e31cce9c1a133fc2cbfb372)。完整署名及修改记录见 [NOTICE](NOTICE)。
 

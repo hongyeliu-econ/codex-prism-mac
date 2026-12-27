@@ -14,8 +14,8 @@ function calendarSettings(ui) {
     !heat.available && note(text('当前环境无法在多窗口间去重，已暂停统计。','Window synchronization is unavailable. Tracking is paused.')),
     line(display,toggle(display,show,on=>heat.change({show:on}),
       text('隐藏卡片不影响统计。','Hiding the card leaves tracking unchanged.'))),
-    note(text('仅在本机保留近 365 天的每日汇总，不读取对话，不上传。无法确认新一轮时，首笔用量可能漏计。会话按天去重，重启或恢复统计后可能重复计次。',
-      'Daily totals stay on this device for up to 365 days. No chat history or uploads. An unconfirmed first request may be missed. Sessions count once per day and may count again after a restart or pause.')),
+    note(text('仅在本机汇总，不读取对话，不上传。使用时清理 365 天以前的记录。隐藏并暂停后，记录会保留到下次使用或手动清空。首笔可能漏计，重启或恢复统计后会话可能重复计次。',
+      'Daily totals stay local. No chat history or uploads. Records outside the 365-day window are trimmed during use. When hidden and paused, they remain until you resume or clear them. The first request may be missed. Sessions may count again after a restart or pause.')),
     button('chip',clear,()=>ui.ask(text('清空本机所有热力图记录？此操作无法撤销。','Clear all local heatmap history? This cannot be undone.'),
       text('确认清空','Clear data'),()=>heat.change({},true))));
 }

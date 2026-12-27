@@ -519,7 +519,13 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
     --cp-settings-opacity:73%;
     &[data-codex-prism-theme="light"] { --cp-settings-opacity:79%; }
     &[data-codex-prism-reading="strong"] { --cp-settings-opacity:88%; }
+    /* Standalone Profile and Profile tabs share a direct scroll child.
+       The preview can be inside an inline, non-modal dialog. Leave the
+       sticky header, stickers, edit pane and nested surfaces untouched. */
     & .settings-dialog,
+    & #root .relative.flex.h-full.flex-col.bg-surface:has(> [data-profile-scroll]):not(
+      .settings-dialog *,[role="dialog"][aria-modal="true"] *,[role="alertdialog"] *
+    ),
     & #root [data-settings-panel]:not(.settings-dialog *,[role="dialog"] *,[role="alertdialog"] *)
       [class~="electron:bg-surface"].h-full.flex-col:not(
         [role="dialog"] *,[role="alertdialog"] *,[data-settings-panel] [class~="electron:bg-surface"].h-full.flex-col *
@@ -541,6 +547,38 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
     }
     & .settings-dialog .settings-dialog-sidebar {
       background-color:color-mix(in srgb,var(--cp-side) 24%,transparent)!important;
+    }
+    /* A chat can remain mounted behind the active page. Don't stack its
+       reading tint or the conversation overlay under the Profile sheet.
+       A Profile in the right panel must not change the main chat. */
+    & #root :is([data-app-shell-main-surface],[data-app-shell-main-pane]):has(
+      .relative.flex.h-full.flex-col.bg-surface > [data-profile-scroll]:not(
+        .settings-dialog *,[role="dialog"][aria-modal="true"] *,[role="alertdialog"] *,
+        [data-app-shell-focus-area="right-panel"] *,[data-app-shell-tab-panel-controller="right"] *,
+        .hidden,.invisible,[hidden],[inert],[aria-hidden="true"],[data-state="inactive"],
+        :is(.hidden,.invisible,[hidden],[inert],[data-state="inactive"],[data-app-shell-active-page="false"]) *,
+        [aria-hidden="true"]:not(#root,body[data-scroll-locked] [data-aria-hidden]) *
+      )
+    ) {
+      background:transparent!important;
+    }
+    /* A restored tab need not have a profile: ID. Clear only the backing
+       of the visible Profile, independently of the Side Chat preference.
+       Stop the inherited panel color at the tab to keep nested tools solid. */
+    & #root :is([data-app-shell-focus-area="right-panel"],[class~="electron:before:bg-surface"]):has(
+      [role="tabpanel"][data-app-shell-tab-panel-controller="right"]
+      .relative.flex.h-full.flex-col.bg-surface > [data-profile-scroll]:not(
+        .settings-dialog *,[role="dialog"][aria-modal="true"] *,[role="alertdialog"] *,
+        .hidden,.invisible,[hidden],[inert],[aria-hidden="true"],[data-state="inactive"],
+        :is(.hidden,.invisible,[hidden],[inert],[data-state="inactive"],[data-app-shell-active-page="false"]) *,
+        [aria-hidden="true"]:not(#root,body[data-scroll-locked] [data-aria-hidden]) *
+      )
+    ) {
+      &[class~="electron:before:bg-surface"]::before { background-color:transparent!important; }
+      &[data-app-shell-focus-area="right-panel"] {
+        --app-shell-panel-background:transparent!important;
+        & [role="tabpanel"][data-app-shell-tab-panel-controller="right"] { --app-shell-panel-background:initial; }
+      }
     }
     /* The sheet uses Prism ink. Older opaque child surfaces can keep a
        fixed native background even when Prism has the opposite polarity.

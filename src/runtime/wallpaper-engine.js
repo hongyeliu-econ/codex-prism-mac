@@ -1,4 +1,5 @@
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
+/* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
  * Licensed under GPL-3.0-only
  */

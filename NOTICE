@@ -254,6 +254,9 @@ Side Chat. It also modifies the renderer assembly, application packaging,
 documentation, demonstration images and tests. Full source includes separate
 calendar sources that the build combines into the signed UI's existing slots.
 The fork retains its own publisher pin and distribution channel.
+The 2026-12-27 v0.3.10 release extends the Settings wallpaper treatment to
+standalone profiles, previews and Profile tabs. It includes related tests
+and updates the local history, installation and distribution instructions.
 
 This edition is independent of OpenAI and the upstream authors. It is provided
 without warranty under the GNU General Public License version 3 only. See

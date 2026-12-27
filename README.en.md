@@ -4,7 +4,7 @@
 
 Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
 
-**R7 (v0.3.9) is an independent fork, modified on 2026-12-27.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+**R7 (v0.3.10) is an independent fork, modified on 2026-12-27.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
 
 ![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r7-dark.png)
 
@@ -12,7 +12,7 @@ Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, a
 
 You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
 
-1. Review the permissions below. If you have `Codex-Prism-R7-macOS-arm64.zip`, compare its SHA-256 with `SHA256SUMS.txt` from the same release. Extract **Codex Prism.app** into Applications. The app requires Node.js too.
+1. Review the permissions below. Download the [R7 app](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/Codex-Prism-R7-macOS-arm64.zip) and verify its SHA-256 against the [release checksums](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/SHA256SUMS.txt). Extract **Codex Prism.app** into Applications. The app requires Node.js too.
 2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
 3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
 4. To return to the original interface, quit the client and reopen it from its official icon.
@@ -36,7 +36,7 @@ The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it,
 
 ![Independent usage bars in the main and side conversations](docs/images/r7-side-dark.png)
 
-R7 also improves caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, supported [client settings pages](docs/images/r7-settings-dark.png) show the same backdrop. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
+R7 also improves caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
 
 ## Permissions, storage and updates
 
@@ -47,7 +47,7 @@ R7 also improves caret placement at different zoom levels and during IME input, 
 
 ### Optional local usage history
 
-[Daily usage](docs/images/r7-home-light.png) starts with new reports after opt-in. The first opt-in also shows the home card. Hide the card and pause collection separately. Pause and clear history before uninstalling if you wish to remove it. The client stores preferences and numeric daily totals locally. It trims older entries to 365 days when the data is in use. It does not backfill past conversations. Unconfirmed requests may be missed, and restarting or resuming may count a session twice. Use the provider’s billing records for charges.
+[Daily usage](docs/images/r7-home-light.png) starts with new reports after opt-in. The first opt-in also shows the home card. Hide the card and pause collection separately. Pause and clear history before uninstalling if you wish to remove it. The client stores preferences and numeric daily totals locally. Accounts using the same storage area may share totals. It trims older entries to 365 days when the data is in use. It does not backfill past conversations. Unconfirmed requests may be missed, and restarting or resuming may count a session twice. Use the provider’s billing records for charges.
 
 ## Build and test
 

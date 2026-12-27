@@ -1,6 +1,7 @@
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
  * Incorporates the paragraph sizing and CSS zoom fixes by XiGuaOhh,
  * Codex Prism v0.4.7, with the R6 typing and observer optimizations. */
+/* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
  * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
 // Obsidian Prism — FastDOM Smooth Typing Caret Engine
