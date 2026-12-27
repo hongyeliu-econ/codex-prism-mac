@@ -575,6 +575,7 @@ function mountConversation() {
     let count = 0;
     for (const change of changes) {
       const {target,attributeName:attr,addedNodes:add,removedNodes:drop}=change;
+      if(target.id==='codex-prism-mascot-host')continue;
       // A simple text replacement cannot insert new controls. Dedicated
       // activity slots are observed separately by the task reader.
       if(!attr && add.length<=1 && drop.length<=1 && add[0]?.nodeType!==1 && drop[0]?.nodeType!==1)continue;

@@ -10,11 +10,12 @@
 - 新增可选的本机用量热力图。默认关闭，可隐藏、暂停和清空。支持近 7、30 和 365 天。
 - 增加静态配色预览、竖幅壁纸完整显示和对话字符漂移选项。修复分栏波纹宽度和部分弹出菜单、宽屏文字的对比度。
 - 复用壁纸参数与指针几何信息，减少重复样式写入，零模糊时跳过滤镜。保留滚动和打字期间持续播放的偏好。
+- 让打字雪花跳过侧聊和排队栏检查，动画直接使用原轨迹，保留雪花的数量、颜色和时长。
 - 保留原更新通道和签名公钥。补充构建一致性、清理、可访问性、分栏与多窗口测试。
 
 ### Changes in English
 
-Side Chat gains pointer lighting and independent metrics. Companions remain in the main chat. Supported client settings show the active wallpaper. R7 fixes zoomed caret placement, per-turn timing, delayed usage reports, narrow toolbar layouts, preview and queue overlap, split-pane effects and contrast. It adds optional local daily totals, palette previews, portrait fitting, a separate context-ring switch and slow ripple drift. The R6 update channel and publisher pin are unchanged.
+Side Chat gains pointer lighting and independent metrics. Companions remain in the main chat. Supported client settings show the active wallpaper. R7 fixes zoomed caret placement, per-turn timing, delayed usage reports, narrow toolbar layouts, preview and queue overlap, split-pane effects and contrast. It adds optional local daily totals, palette previews, portrait fitting, a separate context-ring switch and slow ripple drift. Typing snow skips redundant panel and queue checks while keeping the same animation. The R6 update channel and publisher pin are unchanged.
 
 ## v0.3.8 · R6 · 2026-12-26
 

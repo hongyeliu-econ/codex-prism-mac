@@ -22,6 +22,46 @@ const clear=(page,id)=>page.waitForFunction(([selector,id])=>{
 const order=page=>page.locator('[data-mascot-id]').evaluateAll(nodes=>
   nodes.sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(n=>n.dataset.mascotId));
 
+test('Typing snow avoids panel and queue searches while a real queued instruction still moves the team',async t=>{
+  const page=await fixture(t,{...settings,motionLevel:'smooth',mascot:{...settings.mascot,snow:true,size:'sm'}});
+  await home(page);
+  const snow=await page.locator(stage).evaluate(async host=>{
+    const proto=Element.prototype,{matches,closest}=proto;
+    let checks=0;
+    proto.matches=function(selector){
+      if(this.classList.contains('cp-flake') && /data-composer-rail|data-work-side-chat/.test(selector))checks++;
+      return matches.call(this,selector);
+    };
+    proto.closest=function(selector){
+      if(this===host && selector.includes('data-app-action-sidebar-scroll'))checks++;
+      return closest.call(this,selector);
+    };
+    try{
+      document.querySelector('.ProseMirror').dispatchEvent(new InputEvent('input',{bubbles:true,data:'!'}));
+      const dots=Array.from(host.querySelectorAll('.cp-flake'));
+      const frames=dots.map(dot=>{
+        const [animation]=dot.getAnimations(),keys=animation.effect.getKeyframes();
+        return {duration:animation.effect.getTiming().duration,opacity:keys.map(k=>Number(k.opacity)),
+          ignored:dot.getAttribute('aria-hidden')==='true',drift:!!keys.at(-1).translate};
+      });
+      await Promise.resolve();
+      // Real host additions in the same batch as flake removals still count.
+      dots.forEach(dot=>dot.remove());
+      host.parentElement.parentElement.insertAdjacentHTML('afterbegin',
+        '<div id="queue" data-composer-rail data-composer-rail-placement="above" style="margin-bottom:-6px"><div data-composer-rail-item>Pending</div></div>');
+      await Promise.resolve();
+      return {checks,frames};
+    }finally{proto.matches=matches;proto.closest=closest;}
+  });
+  assert.equal(snow.frames.length,3);
+  for(const flake of snow.frames){
+    assert.ok(flake.ignored && flake.drift && flake.duration>=460 && flake.duration<=910);
+    assert.deepEqual(flake.opacity,[0,1,0]);
+  }
+  await clear(page,'#queue');
+  assert.equal(snow.checks,0);
+});
+
 test('Queued instructions wrap, translate, collapse and leave the original team in place',async t=>{
   const page=await fixture(t,{...settings,mascot:{...settings.mascot,size:'sm'}});
   const before=await page.locator(editor).boundingBox();

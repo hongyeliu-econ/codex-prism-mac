@@ -32,6 +32,7 @@ function mountMascotCompanion() {
   }
   const tree=new MutationObserver(changes=>{
     for(const change of changes){
+      if(change.target===stage)continue;
       if(change.type!=='attributes' && !containsMarker(change.addedNodes) && !containsMarker(change.removedNodes))continue;
       if(inSideChat(change.target))continue;
       dirty=true;
@@ -333,12 +334,12 @@ function mountMascotCompanion() {
         const dot = doc.createElement('i');
         dot.className = 'cp-flake';
         dot.style.left = Math.max(10, Math.min(right, x + Math.random()*34-17)) + 'px';
-        dot.style.setProperty('--drift', Math.round(Math.random()*32-16) + 'px');
+        const drift=Math.round(Math.random()*32-16)+'px';
         dot.setAttribute('aria-hidden','true');
         stage.append(dot);
         const anim = dot.animate([
           { translate: '0 -42px', opacity: 0 }, { opacity: 1, offset: .3 },
-          { translate: dot.style.getPropertyValue('--drift') + ' 2px', opacity: 0 }
+          { translate: drift + ' 2px', opacity: 0 }
         ], { duration: 460 + Math.random()*450, easing: 'ease-in' });
         anim.oncancel = anim.onfinish = () => dot.remove();
       }
