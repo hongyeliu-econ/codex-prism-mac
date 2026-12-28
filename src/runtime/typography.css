@@ -1,0 +1,53 @@
+/* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
+/* Leave the client in control until the reader explicitly changes a setting.
+   Markdown uses length-based line heights, while a unitless line height also
+   scales correctly in the alternate renderer and plain message bubbles. */
+html[data-codex-prism-typeset] #root {
+  & :is([data-markdown-text-style="assistant-message"],[data-user-message-bubble],.bg-user-message,
+        [data-message-author-role="assistant"],[data-dil-response],[data-live-response-surface])
+    :is(p,li,blockquote,[data-d-component="text"],[data-markdown-text-style="inherit"]):not(:where(
+      [data-code-block],[data-markdown-copy="code-block"],pre,code,[data-dil-visual-slot],
+      [data-dil-response] [data-theme],[data-oai-writing-block-surface],[data-composer-surface-variant],
+      .cm-editor,.monaco-editor,.katex,math,button,[role="button"],[contenteditable="true"]
+    ) *),
+  /* Use the container only for plain messages. Body settings on a rich
+     wrapper would also cascade into sibling code blocks and their controls. */
+  & :is([data-markdown-text-style="assistant-message"],[data-user-message-bubble],.bg-user-message):not(
+    :has(p,li,blockquote,[data-d-component="text"],[data-markdown-text-style="inherit"])):not(:where(
+    [data-dil-visual-slot],[data-composer-surface-variant],[data-oai-writing-block-surface],[contenteditable="true"]
+  ) *) {
+    [data-codex-prism-typeset~="bodySize"] & {
+      --markdown-font-size:var(--codex-prism-bodySize)!important;
+      font-size:var(--codex-prism-bodySize)!important;
+    }
+    [data-codex-prism-typeset~="bodyWeight"] & {
+      font-weight:var(--codex-prism-bodyWeight)!important;
+    }
+    [data-codex-prism-typeset~="bodyLeading"] & {
+      --markdown-line-height:calc(var(--markdown-font-size,1em) * var(--codex-prism-bodyLeading))!important;
+      line-height:var(--codex-prism-bodyLeading)!important;
+    }
+  }
+}
+/* Keep the code copy bar, inline snippets, file editors and live preview
+   surfaces independent. Native tokens and their syntax colors are untouched. */
+html[data-codex-prism-block-type] #root :is([data-turn-transcript],[data-markdown-text-style="assistant-message"],
+  [data-message-author-role="assistant"],[data-live-response-surface],[data-dil-response],[data-dil-message-id])
+  :is([data-code-block-source],[data-code-block-source] > :is(pre,code),
+    :is([data-code-block],[data-markdown-copy="code-block"]) :is(pre,code,.cm-content,.cm-line),
+    pre:has(> code),pre > code):not(:where(
+      [data-dil-visual-slot],[data-code-block-preview],[data-code-block-preview-pane],
+      [data-composer-surface-variant],[data-oai-writing-block-surface],[role="button"],
+      button,.monaco-editor,.katex,math,[data-dil-response] [data-theme]:not([data-code-block],[data-markdown-copy="code-block"])
+    ) *) {
+    [data-codex-prism-block-type~="blockFont"] & {
+      font-family:var(--codex-prism-blockFont),var(--font-mono,ui-monospace),monospace!important;
+    }
+    [data-codex-prism-block-type~="blockSize"] & {
+      --codex-chat-code-font-size:var(--codex-prism-blockSize)!important;
+      font-size:var(--codex-prism-blockSize)!important;
+    }
+    [data-codex-prism-block-type~="blockLeading"] & {
+      line-height:var(--codex-prism-blockLeading)!important;
+    }
+}

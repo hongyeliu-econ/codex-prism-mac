@@ -261,3 +261,16 @@ and updates the local history, installation and distribution instructions.
 This edition is independent of OpenAI and the upstream authors. It is provided
 without warranty under the GNU General Public License version 3 only. See
 LICENSE and THIRD_PARTY_NOTICES.md for the license and additional credits.
+
+Codex Prism R8 for macOS · local build v0.3.11 · 2026-12-28
+Independent modifications to the R7 fork described above. The original notices,
+GPL-3.0-only license, upstream credits and third-party terms remain in effect.
+Thanks to stone1524 and XiGuaOhh for conversation-switching ideas in Codex
+Prism #24 and to RMvdesi for the original Obsidian Prism companion artwork.
+https://github.com/XiGuaOhh/codex-prism/commit/cf98019c85e8d4ef970a5bff48578bdc4f2690bd
+
+R8 contributors changed stage reuse, task observation, input lighting, caret
+and glass scheduling, Dock transitions, message and code typography, local
+usage trends, quota estimates and companion previews. R8 also modifies the
+renderer assembly, build metadata, documentation and offline tests.
+The corresponding source retains separate UI modules combined at build time.

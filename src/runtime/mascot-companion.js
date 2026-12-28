@@ -1,3 +1,5 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
+ * Stage reuse inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
@@ -255,10 +257,40 @@ function mountMascotCompanion() {
     setAttr(stage,'data-cp-resting',hold?'':null);
     rig.rest(hold);
   }
+  // A cached or freshly cloned page may already hold a non-live canvas.
+  function clearClones(target) {
+    for(const copy of target.querySelectorAll(':scope > #codex-prism-mascot-host'))
+      if(copy!==stage)copy.remove();
+  }
+  // Move one live team across cached main editors. The rig owns its canvases,
+  // habitat and animation clock, while queues and scroll listeners belong to
+  // the old conversation. An active drag must release its pointer capture.
+  function transfer(target) {
+    const reposition=getComputedStyle(target).position==='static';
+    const parked=stage.style.visibility==='hidden';
+    clearPlacement();
+    cancelAnimationFrame(placementFrame);
+    clearTimeout(previewTimer);
+    preview=null;
+    anchor.removeAttribute('data-cp-stage-parent');
+    stage.removeAttribute('data-cp-placing');
+    // Entering another busy tab is not a new Send event or a bond reward.
+    stage.removeAttribute('data-task');
+    if(stage.hasAttribute('data-snow'))stage.querySelectorAll('.cp-flake').forEach(dot=>dot.remove());
+    anchor=target;
+    if(reposition)anchor.setAttribute('data-cp-stage-parent','');
+    clearClones(anchor);
+    if(anchor.moveBefore)anchor.moveBefore(stage,null);
+    else anchor.append(stage);
+    if(parked)rig.park(false);
+  }
   function apply(composer, task, activity, demo=false, liveTurn=null) {
     const pet = config.mascot;
     const target = composer?.parentElement;
     if (!config.enabled || !pet.enabled || !target || inSideChat(target)) return release();
+    if(anchor!==target && rig && sleepOnIdle===pet.sleepOnIdle && stage?.isConnected &&
+       target.isConnected && !stage.contains(target) && !de.hasAttribute('data-codex-prism-mascot-drag'))
+      transfer(target);
     if (anchor !== target || sleepOnIdle !== pet.sleepOnIdle || !stage) {
       release();
       anchor = target;
@@ -269,6 +301,7 @@ function mountMascotCompanion() {
     }
     if(!stage.isConnected){
       if(scope)clearPlacement();
+      clearClones(anchor);
       // Layout reads can commit the left origin before the rig assigns its
       // home transforms. Give the positions one paint before enabling walks.
       stage.setAttribute('data-cp-placing','');

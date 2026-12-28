@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
  * Incorporates the paragraph sizing and CSS zoom fixes by XiGuaOhh,
  * Codex Prism v0.4.7, with the R6 typing and observer optimizations. */
@@ -136,8 +137,16 @@ const caretCore = (function (G) {
       if (watchedLine === line || !isFn(G.MutationObserver)) return;
       watchedLine = line;
       textObserver ||= new G.MutationObserver(records => {
-        if (records.some(r => r.attributeName !== 'style' ||
-            layoutStyle(r.oldValue) !== layoutStyle(r.target.getAttribute('style')))) onMetricsChange();
+        // Each target's first oldValue already precedes the whole batch.
+        // During a palette change a single ancestor can get many decorative
+        // properties. Normalize that style once, without reading layout.
+        let previous;
+        for (const r of records) {
+          if (r.attributeName !== 'style') return onMetricsChange();
+          if (previous === r.target) continue;
+          previous = r.target;
+          if (layoutStyle(r.oldValue) !== layoutStyle(r.target.getAttribute('style'))) return onMetricsChange();
+        }
       });
       textObserver.disconnect();
       const options = { attributeFilter: ['style','class','dir','data-composer-layout','data-rich-text-layout'], attributeOldValue: true };
@@ -247,8 +256,12 @@ const caretCore = (function (G) {
       loS.clear();
       const doc = getDoc();
       if (!doc) return;
-      doc.querySelectorAll(S_CARET).forEach((n) => n.remove());
-      for (const a of [A_CARET, A_HOST]) doc.querySelectorAll(`[${a}]`).forEach((n) => n.removeAttribute(a));
+      // A cached page may contain cloned overlays. Retire all copies in
+      // one document traversal when focus moves, including into Side Chat.
+      for (const n of doc.querySelectorAll(`${S_CARET},[${A_CARET}],[${A_HOST}]`)) {
+        if (n.classList.contains('cp-smooth-caret')) n.remove();
+        else { rmAttr(n,A_CARET); rmAttr(n,A_HOST); }
+      }
     }
 
     function bumpMetricsEpoch() { mE += 1; rE += 1; scanAt = 0; eC = newWM(); }
@@ -576,12 +589,17 @@ const caretCore = (function (G) {
       applyMutations(measureSnapshot(ref, chkS), isT);
     }
 
+    function flush() {
+      raf=0;
+      const typing=pTyp, refresh=pRef, scroll=pScr;
+      pTyp = pRef = pScr = false;
+      sync(typing,refresh,scroll);
+    }
     function queue(isT, imm, ref, isS) {
       if (isDead()) return;
       pTyp ||= !!isT; pRef ||= !!ref; pScr ||= !!isS;
       if (isS) rE += 1;
-      const drain = () => { const a = [pTyp, pRef, pScr]; pTyp = pRef = pScr = false; return a; };
-      if (imm) { bPend = false; cAF(); sync(...drain()); return; }
+      if (imm) { bPend = false; cAF(); flush(); return; }
       const bus = busOf(getDoc());
       if (bus?.measure && bus?.mutate) {
         cAF();
@@ -591,12 +609,14 @@ const caretCore = (function (G) {
           if (!bPend) return;
           bPend = false;
           if (isDead()) { teardown(); return; }
-          const _dr = drain(), t = _dr[0], r = _dr[1], s = _dr[2], snap = measureSnapshot(r, s);
-          if (snap?.length) bus.mutate('smooth-caret', () => applyMutations(snap, t));
+          const typing=pTyp, refresh=pRef, scroll=pScr;
+          pTyp = pRef = pScr = false;
+          const snap = measureSnapshot(refresh, scroll);
+          if (snap?.length) bus.mutate('smooth-caret', () => applyMutations(snap, typing));
         });
         return;
       }
-      if (!raf) raf = rAF(() => { raf = 0; sync(...drain()); });
+      if (!raf) raf = rAF(flush);
     }
 
     return { teardown, bumpMetricsEpoch, invalidateSelection, invalidateLayout, measureSnapshot, applyMutations, sync, queue };

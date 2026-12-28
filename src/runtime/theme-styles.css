@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism — Optical surfaces. GPL-3.0-only · 2026-12-14.
@@ -439,8 +440,15 @@ html[data-codex-prism-enabled="1"] #root [data-app-action-timeline-scroll][data-
    position and the drawer itself. Closed or cached pages are inert. */
 body:has(:is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
   [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"],
-  :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) #codex-prism-dock-host {
-  --cp-preview-trigger-display:none;
+  :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) {
+  & #codex-prism-dock-host { --cp-preview-trigger-display:none; }
+  /* Share the opener's native preview check so no second viewer scan is
+     needed. Leave nested dialogs and the rest of the glass stack alone. */
+  html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] & > #root
+    [data-composer-surface-variant][data-cp-glass="lens"]:not([role="dialog"] *,[role="alertdialog"] *,[data-cp-scrolling]) {
+      backdrop-filter:var(--cp-lens-blur)!important;
+      & > .cp-glass-light { --cp-hot:0!important; }
+  }
 }
 .cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
 html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
@@ -819,11 +827,11 @@ html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-com
   border-radius:inherit; position:absolute; inset:0; z-index:13; pointer-events:none;
   user-select:none; overflow:hidden; opacity:calc(.4 + .6 * var(--cp-glass-amount));
   &::before,&::after { content:""; position:absolute; inset:0; border-radius:inherit; }
-  &::before { background:radial-gradient(ellipse 144px 80px at var(--cp-x,20%) var(--cp-y,0),color-mix(in srgb,var(--cp-tint) var(--cp-lens-glint,8%),transparent),transparent); opacity:var(--cp-hot,0); transition:opacity 140ms ease; }
+  &::before { background:radial-gradient(ellipse calc(144px * var(--cp-rim-range,1)) calc(80px * var(--cp-rim-range,1)) at var(--cp-x,20%) var(--cp-y,0),color-mix(in srgb,var(--cp-tint) var(--cp-lens-glint,8%),transparent),transparent); opacity:var(--cp-hot,0); transition:opacity 140ms ease; }
   &::after {
     padding:1px; mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
     mask-composite:exclude;
-    background:radial-gradient(ellipse 142px 92px at var(--cp-x,22%) var(--cp-y,0),rgb(255 255 255 / calc(.84 * var(--cp-hot,0))),transparent),
+    background:radial-gradient(ellipse calc(142px * var(--cp-rim-range,1)) calc(92px * var(--cp-rim-range,1)) at var(--cp-x,22%) var(--cp-y,0),rgb(255 255 255 / calc(.84 * var(--cp-hot,0))),transparent),
       linear-gradient(128deg,#ffffff9c,transparent 16%,transparent 68%,color-mix(in srgb,var(--cp-tint) 46%,transparent) 92%,#ffffff47);
   }
 }

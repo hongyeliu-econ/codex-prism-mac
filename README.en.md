@@ -1,10 +1,10 @@
-# Codex Prism R7 for macOS
+# Codex Prism R8 for macOS
 
 [简体中文](README.md) · **English** · [Releases](https://github.com/hongyeliu-econ/codex-prism-mac/releases) · [Changelog](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
 
-**R7 (v0.3.10) is an independent fork, modified on 2026-12-27.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+**R8 (v0.3.11) is a local build of this independent fork, modified on 2026-12-28.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
 
 ![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r7-dark.png)
 
@@ -12,21 +12,26 @@ Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, a
 
 You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
 
-1. Review the permissions below. Download the [R7 app](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/Codex-Prism-R7-macOS-arm64.zip) and verify its SHA-256 against the [release checksums](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.10/SHA256SUMS.txt). Extract **Codex Prism.app** into Applications. The app requires Node.js too.
+1. Review the permissions below. Build R8 from this checkout or verify the supplied `Codex-Prism-R8-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
 2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
 3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
 4. To return to the original interface, quit the client and reopen it from its official icon.
 
 The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it, review the source and build locally. To run the source directly, keep all files together, start a terminal in the directory containing `launch.mjs` and run `node launch.mjs`. No npm installation is needed at runtime.
 
-## Using R7
+## Using R8
+
+R8 reuses the active companion stage when switching cached conversations. It updates the timer and usage text in place, skips repeat work for unchanged task labels, and stops tracking inactive glass highlights. The original light and dark themes, animation speeds and default typography are preserved.
 
 | Goal | Setting |
 | --- | --- |
 | Read text, code and tables on a busy background | In **Look → Reading contrast**, try **Auto** or **High**. **Manual** keeps your transparency settings. Suggestions stay gray until accepted. |
 | Extend the wallpaper into a side conversation | Use **Look → Side Chat background**. The two conversations share one video. Pointer lighting follows the active composer. Companions stay in the main chat. |
 | See separate conversation metrics | Use **Look → Conversation usage**. The main and side composers share switches and show their own context, cache and output speed. The native context ring has a separate switch. |
-| See recent usage | **Look → Usage heatmap** starts off. Turn on tracking to see local totals for the last 7, 30 or 365 days on the new chat page. |
+| Adjust reading size | **Look → Chat typography** has separate controls for messages and code blocks. Preview the change and release the slider to apply it. |
+| Tune the composer glow | **Motion → Composer lighting** adjusts strength, range and brightness for both composers. Standard keeps the original settings. |
+| Browse the companions | **Pets → Pet gallery** previews actions without changing your team or XP. |
+| Review activity | **Look → Usage heatmap** starts off. Enable it to view daily or weekly trends, speed and cache hits on the new chat page. Codex limits appear in the same settings card when reported by the client. |
 | Keep portrait images and videos in view | In the wallpaper panel, turn on **Fit portrait wallpapers**. The palette fills the margins. |
 | Move the Dock button | Drag it, press Esc to cancel, or focus it and use the arrow keys. Hold Shift for ten-pixel steps. Reset in **System → Button position**. |
 | Keep the scene moving while typing | Turn continuous motion on or off under **Motion**. It starts on. Turning it off restores the individual pause preferences and can save power. |
@@ -36,7 +41,7 @@ The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it,
 
 ![Independent usage bars in the main and side conversations](docs/images/r7-side-dark.png)
 
-R7 also improves caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
+R8 retains the R7 improvements to caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
 
 ## Permissions, storage and updates
 
@@ -49,6 +54,10 @@ R7 also improves caret placement at different zoom levels and during IME input, 
 
 [Daily usage](docs/images/r7-home-light.png) starts with new reports after opt-in. The first opt-in also shows the home card. Hide the card and pause collection separately. Pause and clear history before uninstalling if you wish to remove it. The client stores preferences and numeric daily totals locally. Accounts using the same storage area may share totals. It trims older entries to 365 days when the data is in use. It does not backfill past conversations. Unconfirmed requests may be missed, and restarting or resuming may count a session twice. Use the provider’s billing records for charges.
 
+Daily and weekly views use the same 7, 30 or 365 day range. Weeks start on Monday and are clipped to that range. Speed divides observed output by sampled time including waits. Cache hit rate uses input tokens with known cache counts. Older R7 totals remain usable. Missing samples show a dash.
+
+Limit readings come from local Codex notifications in this window. They stay in memory and expire after 30 minutes without fresh data or when the period resets. Estimates require three samples spanning at least five minutes and two increases totaling at least two percentage points. Pausing collection or clearing history drops these samples. Prism makes no additional account requests.
+
 ## Build and test
 
 Install the Xcode Command Line Tools. From the repository root run
@@ -58,7 +67,7 @@ npm test
 npm run build
 ```
 
-The archive is written to `outputs/Codex-Prism-R7-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
+The archive is written to `outputs/Codex-Prism-R8-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
 
 ```sh
 npm install --no-save --package-lock=false --ignore-scripts playwright-core

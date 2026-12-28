@@ -1,0 +1,16 @@
+/* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
+/* Keep the frosted surface and tint behind a modal or a native photo zoom.
+   Only the input's displacement can show the wrong frame while the host
+   captures a live backdrop. Leave images, overlays and their hit areas alone. */
+html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] {
+  & body > #root:is([inert],[aria-hidden="true"]),
+  &:is([data-image-preview-thumbnail-radius],[data-image-preview-composer-offset],
+       [data-image-preview-clip-end]):is(:active-view-transition) #root {
+    & [data-composer-surface-variant][data-cp-glass="lens"]:not(
+      [role="dialog"] *,[role="alertdialog"] *,[data-cp-scrolling]
+    ) {
+      backdrop-filter:var(--cp-lens-blur)!important;
+      & > .cp-glass-light { --cp-hot:0!important; }
+    }
+  }
+}

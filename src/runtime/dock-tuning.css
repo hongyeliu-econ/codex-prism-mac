@@ -1,0 +1,50 @@
+/* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
+.tune-card .section-head {gap:6px}
+.chip.tune-reset {
+  color:var(--ink-secondary);box-shadow:none;background:none;
+  font-size:11.5px;font-weight:450;gap:4px;padding:4px 6px;
+}
+.tune-type-sample,.tune-rim {
+  background:var(--recessed);
+  border-radius:11px;
+  border:1px solid var(--hairline-strong);
+  color:var(--ink-primary);
+  margin:0;
+  min-width:0;
+}
+.tune-type-sample {
+  padding:11px 14px;height:86px;flex:none;overflow:auto;scrollbar-width:thin;
+  overflow-wrap:anywhere;white-space:pre-wrap;
+}
+.tune-type-sample.code {text-autospace:no-autospace}
+.tune-type-sample b {color:var(--accent);font-weight:500}
+.tune-fonts {flex-wrap:wrap;gap:5px}
+.tune-fonts .chip {padding:6px 9px;flex:1 0 auto}
+.tune-range {grid-template-columns:minmax(58px,auto) minmax(52px,1fr) 46px}
+.tune-range .slider {min-width:0}
+.tune-rim {
+  position:relative;display:flex;align-items:center;justify-content:space-between;
+  padding:13px 14px;isolation:isolate;overflow:hidden;
+  font:12px/1.6 var(--font-sans);color:var(--ink-secondary);
+}
+.tune-rim > * {pointer-events:none}
+.tune-rim svg {color:var(--accent)}
+.tune-rim::before,.tune-rim::after {
+  content:"";position:absolute;pointer-events:none;inset:0;z-index:-1;
+  border-radius:inherit;
+  opacity:min(1,var(--tune-power));
+  background:radial-gradient(ellipse calc(90px * var(--tune-range)) 43px at var(--tune-x,66%) 100%,
+    color-mix(in srgb,var(--accent) calc(23% * var(--tune-light) * var(--tune-power)),transparent),transparent);
+}
+.tune-rim::after {
+  padding:1.5px;
+  background:linear-gradient(112deg,#e683a1,#f1b366 22%,#52cebf 43%,#74b1ff 68%,#b58afd);
+  mask:radial-gradient(ellipse calc(145px * var(--tune-range)) 66px at var(--tune-x,66%) 100%,black 8%,transparent 100%),
+    linear-gradient(black,black) content-box,linear-gradient(black,black);
+  mask-composite:intersect,exclude;
+  opacity:min(1,calc(.83 * var(--tune-power) * var(--tune-light)));
+}
+@container dock-main (width < 282px) {
+  .tune-range {gap:5px;grid-template-columns:56px minmax(36px,1fr) 42px}
+  .tune-fonts .chip {flex-basis:40%}
+}

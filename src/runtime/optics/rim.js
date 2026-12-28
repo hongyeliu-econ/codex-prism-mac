@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
@@ -25,9 +26,20 @@ const rimCore = (function (root) {
   const isFn = (v) => typeof v === 'function', T = (f) => { try { return f(); } catch {} };
   const ga = (e, k) => e?.getAttribute?.(k), ra = (e, k) => e?.removeAttribute?.(k);
   const dis = (e) => !e || e.isConnected === false, gbr = (e) => e?.getBoundingClientRect?.();
-  const addS = (g, a) => { for (let i = 0; i < a.length; i += 2) g.addColorStop(a[i], a[i + 1]); return g; };
-  const radG = (ctx, x, y, r, st) => addS(ctx.createRadialGradient(x, y, 0, x, y, r), st);
-  const palS = (g, tk, dk, ws) => { for (const [o, c] of (ws ? (dk ? ws : ws.slice(1).map((s, i) => [[0, .28, .58, .86, 1][i], s[1]])) : (RIM_PALETTES[tk] || RIM_PALETTES.default)[dk ? 'dark' : 'light'])) g.addColorStop(o, c); return g; };
+  // Adjust only cached gradient stops. Preserve alpha at the transparent edge
+  // and avoid a brightness filter over the composer, glass or wallpaper.
+  function shadeStop(color, light) {
+    if (light === 1) return color;
+    const channel = v => rn(light < 1 ? v * light : v + (255 - v) * (light - 1));
+    if (color[0] === '#' && color.length >= 7) {
+      return '#' + color.slice(1,7).replace(/../g, x => channel(parseInt(x,16)).toString(16).padStart(2,'0')) + color.slice(7);
+    }
+    return color.replace(/^(rgba?\()\s*(\d+),\s*(\d+),\s*(\d+)/i,
+      (_, start, r, g, b) => start + [channel(+r),channel(+g),channel(+b)].join(','));
+  }
+  const addS = (g, a, light = 1) => { for (let i = 0; i < a.length; i += 2) g.addColorStop(a[i], shadeStop(a[i + 1], light)); return g; };
+  const radG = (ctx, x, y, r, st, light) => addS(ctx.createRadialGradient(x, y, 0, x, y, r), st, light);
+  const palS = (g, tk, dk, ws, light) => { for (const [o, c] of (ws ? (dk ? ws : ws.slice(1).map((s, i) => [[0, .28, .58, .86, 1][i], s[1]])) : (RIM_PALETTES[tk] || RIM_PALETTES.default)[dk ? 'dark' : 'light'])) g.addColorStop(o, shadeStop(c, light)); return g; };
   const rg = (c, a) => `rgba(${c},${a.toFixed(4)})`;
   const boxOf = (cx, cy, r, w, h) => [cx > r ? (cx - r) | 0 : 0, cy > r ? (cy - r) | 0 : 0, mn(w, cl(cx + r)), mn(h, cl(cy + r))];
   const CS = 'data-codex-prism-', PB = CS + 'prism-box', PM = CS + 'prism-mirror', RF = CS + 'prism-reflect', CV_A = CS + 'prism-cv', CV_C = 'cp-prism-rim-cv', CV_S = '.' + CV_C, WA = 'data-codex-prism-wallpaper';
@@ -75,7 +87,6 @@ const rimCore = (function (root) {
     const edgeD = (x, y, w, h) => Math.hypot(x < 0 ? -x : x > w ? x - w : 0, y < 0 ? -y : y > h ? y - h : 0);
     const addObs = (box, m, s, bus, ro, cb) => { if (bus?.observeSize) { if (!m.has(box)) T(() => m.set(box, bus.observeSize(box, cb))); } else if (ro && !s.has(box)) T(() => { ro.observe(box); s.add(box); }); };
     const pruneObs = (m, s, ro, keep) => { dropMap(m, keep); if (ro) for (const o of [...s]) if (!keep(o)) { T(() => ro.unobserve?.(o)); s.delete(o); } };
-    const zClr = (cv) => T(() => { const c = cv.getContext?.('2d'); if (c && cv.width > 0 && cv.height > 0) c.clearRect(0, 0, cv.width, cv.height); });
     const emitComp = (v) => {
       if (!isFn(onComp)) return;
       const on = !!(v && v.strength > 0.015), sig = on ? `1|${rn(v.localX / 24)}|${rn(v.strength * 6)}|${v.toneKey}|${v.dark ? 1 : 0}` : '0';
@@ -110,7 +121,7 @@ const rimCore = (function (root) {
       return true;
     };
     const alive = (fn) => (...a) => { if (!dead()) return fn(...a); };
-    const applyWp = (ch) => { if (ch) { rstD(1); if (canDraw()) schedRaf(); else clrAll(1); } };
+    const applyWp = (ch) => { if (ch) { rstD(1); if (canDraw()) schedRaf(); else shrinkRims(1); } };
     const onWpVars = alive((ev) => {
       const b = busOf(), r = readWpSpec(ev, !!(ev && b?.measure && (canDraw() || !hasLitRim())));
       if (r === -1) { if (!wpPend) { wpPend = 1; b.measure('rim:wp', () => { wpPend = 0; if (!dead()) applyWp(readWpSpec()); }); } return; }
@@ -134,9 +145,20 @@ const rimCore = (function (root) {
     const dragOff = () => gh(CS + 'resizing') === '1' || gh(CS + 'mascot-drag') === '1', canDraw = () => !isWB() && !dragOff() && isRimOn() && ptrIn();
     const wake = () => { if (canDraw()) { drawAt = 0; schedRaf(); } };
     const clrT = (id) => (id ? (isFn(G.clearTimeout) && clearTimeout(id), 0) : 0), clrIdle = () => { idleT = clrT(idleT); };
-    const zCv = (c) => { if (c) { if (c.width || c.height) c.width = c.height = 0; if (c.style) { c.style.display = 'none'; c.style.visibility = ''; c.style.opacity = ''; } } };
+    // Releasing a backing store already discards its pixels. Do not also
+    // schedule a full canvas clear, especially on blur and page switches.
+    const zCv = (c) => {
+      if (!c) return;
+      if (c.width) c.width = 0;
+      if (c.height) c.height = 0;
+      const style = c.style;
+      if (!style) return;
+      if (style.display !== 'none') style.display = 'none';
+      if (style.visibility) style.visibility = '';
+      if (style.opacity) style.opacity = '';
+    };
     const zEnt = (e, all) => { if (e && (all || e.cl)) { e._s = ''; e._gc = null; e.cl = true; zCv(e.cv); } };
-    const rstBr = () => { for (const e of pB) e.br = -1; }, offRim = () => { clrRaf(); clrAll(1); }, hidRim = () => { clrRaf(); shrinkRims(1); };
+    const rstBr = () => { for (const e of pB) e.br = -1; }, offRim = () => { clrRaf(); shrinkRims(1); };
     const cGrad = (e, slot, key, build) => { const c = e._gc || (e._gc = Object.create(null)), h = c[slot]; return h && h.k === key ? h.g : (c[slot] = { k: key, g: build() }).g; };
     const shrinkRims = (all) => {
       clrIdle(); rstP();
@@ -159,16 +181,11 @@ const rimCore = (function (root) {
       e.cl = true;
       if (st && st.display !== 'none') st.display = 'none';
     };
-    const clrAll = (imm = false) => {
-      rstP(); pB.forEach(clrEnt); clrEnt(oE); emitComp(null);
-      (trkCvs.size ? trkCvs : qsa(CV_S)).forEach?.(zClr);
-      if (imm) shrinkRims(1); else armIdle();
-    };
     const rmCv = (cv) => {
       if (!cv) return;
       trkCvs.delete(cv);
       const host = cv.parentElement;
-      zClr(cv); zCv(cv); cv.remove?.();
+      zCv(cv); cv.remove?.();
       if (host?.hasAttribute?.(CV_A)) ra(host, CV_A);
     };
     const dropMap = (m, keep, extra) => { for (const [k, off] of [...m]) if (!keep(k)) { T(off); m.delete(k); extra?.(k); } };
@@ -247,7 +264,7 @@ const rimCore = (function (root) {
       ctx.restore();
     };
 
-    const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1) => {
+    const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1, light = 1) => {
       if (dragOff()) return true;
       if (!e || !e.ctx || !e.cv) return false;
       if (!active || amb <= 0.001) { clrEnt(e); return true; }
@@ -272,15 +289,20 @@ const rimCore = (function (root) {
       const h = mx(4, rn((e.rect.height + ip) * dpr));
       const cssR = (e.br >= 0 ? e.br : 10) * (e.zoom || 1), dk = dark ? 1 : 0;
       const wpFb = dark && !actWp && wpA;
-      const tkK = `${dk}|${toneKey}|${actWp ? wpSig : (wpFb ? 1 : '')}`;
+      // Once opacity reaches one, a slightly broader edge keeps the top
+      // of the strength slider useful. At 100% the R7 widths are unchanged.
+      const weight = amb > 1 ? 1 + (amb - 1) * .45 : 1;
+      const tkK = `${dk}|${toneKey}|${actWp ? wpSig : (wpFb ? 1 : '')}|${light}|${weight}`;
       const sig = `${w}|${h}|${radius}|${isM ? `${dk}|m|` : tkK}|${isRB ? 'b' : isRT ? 't' : ''}|${effA.toFixed(3)}|${cssR}|${ip}`;
       const stC = e.cv.style, hCv = stC?.display === 'none' || stC?.visibility === 'hidden' || stC?.opacity === '0';
       if (!e.cl && !hCv && e.cv.width === w && e.cv.height === h && e._s === sig && ab(lx - e._x) < 0.5 && ab(ly - e._y) < 0.5) return true;
       if (hCv && stC) { if (stC.display === 'none') stC.display = ''; if (stC.visibility === 'hidden') stC.visibility = ''; if (stC.opacity === '0') stC.opacity = ''; }
-      if (e.cv.width !== w || e.cv.height !== h) { e.cv.width = w; e.cv.height = h; }
+      const resized = e.cv.width !== w || e.cv.height !== h;
+      if (e.cv.width !== w) e.cv.width = w;
+      if (e.cv.height !== h) e.cv.height = h;
       e.cl = false; e._s = sig; e._x = lx; e._y = ly;
       const ctx = e.ctx;
-      ctx.clearRect(0, 0, w, h);
+      if (!resized) ctx.clearRect(0, 0, w, h);
       const padOff = ip * 0.5, gx = (lx + padOff) * dpr, gy = (ly + padOff) * dpr, gr = radius * dpr;
       const inset = (ip ? 1 : sbR ? 0.5 : 0.75) * dpr, rw = mx(2, w - inset * 2), rh = mx(2, h - inset * 2), rr = mn(rw * 0.5, rh * 0.5, mx(0, cssR - (sbR ? 0.5 : 0)) * dpr);
       const prevA = ctx.globalAlpha, resA = () => { ctx.globalAlpha = prevA ?? 1; return true; };
@@ -322,7 +344,7 @@ const rimCore = (function (root) {
         return resA();
       }
 
-      const mkPal = (x, y, rad) => wpFb ? radG(ctx, x, y, rad, [0, W98, .26, rg('218,226,240', .62), .6, rg('182,196,218', .38), 1, rz(NP)]) : palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark, actWp);
+      const mkPal = (x, y, rad) => wpFb ? radG(ctx, x, y, rad, [0, W98, .26, rg('218,226,240', .62), .6, rg('182,196,218', .38), 1, rz(NP)], light) : palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark, actWp, light);
       if (isRB || isRT) {
         const gyR = isRT ? -16 * dpr : h + 16 * dpr, grR = (dark ? mx(radius * 1.15, 220) : mx(radius * 1.1, 200)) * dpr;
         if (aR > .004) {
@@ -364,18 +386,18 @@ const rimCore = (function (root) {
           clipBox(inset, inset, rw, rh, rr, () => {
             ctx.translate(gx, gy);
             ctx.globalAlpha = nmA;
-            ctx.fillStyle = cGrad(e, 'nmf', `${bgR}`, () => radG(ctx, 0, 0, bgR, [0, rW('.11'), .55, rW('.03'), 1, W0]));
+            ctx.fillStyle = cGrad(e, 'nmf', `${bgR}|${light}`, () => radG(ctx, 0, 0, bgR, [0, rW('.11'), .55, rW('.03'), 1, W0], light));
             ctx.fillRect(-bgR, -bgR, bgR * 2, bgR * 2);
           });
         }
-        const mkC = (x, y, r) => radG(ctx, x, y, r, [0, W98, .26, 'rgba(250,253,255,.88)', .58, rW('.30'), 1, W0]);
-        const st2 = (lw, a) => { ctx.lineWidth = lw * dpr; ctx.globalAlpha = a; ctx.stroke(); };
-        strokeRad('nm', `${grW}|${tkK}`, gx, gy, grW, 4.2 * dpr, mn(1, nmA * .42), mkPal, () => {
+        const mkC = (x, y, r) => radG(ctx, x, y, r, [0, W98, .26, 'rgba(250,253,255,.88)', .58, rW('.30'), 1, W0], light);
+        const st2 = (lw, a) => { ctx.lineWidth = lw * dpr * weight; ctx.globalAlpha = a; ctx.stroke(); };
+        strokeRad('nm', `${grW}|${tkK}`, gx, gy, grW, 4.2 * dpr * weight, mn(1, nmA * .42), mkPal, () => {
           st2(1.85, mn(1, nmA * 1.05));
-          ctx.strokeStyle = canTr ? cGrad(e, 'nmc', `${crR}`, () => mkC(0, 0, crR)) : mkC(gx, gy, crR);
+          ctx.strokeStyle = canTr ? cGrad(e, 'nmc', `${crR}|${light}`, () => mkC(0, 0, crR)) : mkC(gx, gy, crR);
           st2(1.15, nmA);
         });
-      } else strokeRad('nm', `${gr}|${tkK}`, gx, gy, gr, (dark ? 1.45 : 1.55) * dpr, nmA, mkPal);
+      } else strokeRad('nm', `${gr}|${tkK}`, gx, gy, gr, (dark ? 1.45 : 1.55) * dpr * weight, nmA, mkPal);
       return resA();
     };
 
@@ -471,6 +493,8 @@ const rimCore = (function (root) {
           const mM = isHp || ga(box, PM) === '1', rf = mM ? '' : ga(box, RF), isSb = !!box.classList?.contains?.('agy-scroll-bottom');
           const entry=mkEntry(box, rect, prev, mM || isHp || isSb || box.hasAttribute('data-user-message-bubble') ? 0 : 2, br, mM, rf === 'bottom', rf === 'top');
           entry.zoom=zoom;
+          entry.input=!mM && !rf && box.hasAttribute('data-composer-surface-variant');
+          entry.side=box.hasAttribute('data-cp-side-composer');
           next.push(entry);
         }
         if (trk) nextO = mkEntry(trk, oRect, oE?.box === trk ? oE : null, 0, 999);
@@ -500,7 +524,7 @@ const rimCore = (function (root) {
       if (isWB()) return;
       if (dragOff()) { pD = true; return; }
       const amb = readAmb();
-      if (rimOff() || amb <= 0.001) { gM(() => { prOrp(); clrAll(true); }); return; }
+      if (rimOff() || amb <= 0.001) { gM(() => { prOrp(); shrinkRims(1); }); return; }
       const now = typeof rafNow === 'number' && rafNow > 0 ? rafNow : pNow(), minGap = +(gGap?.(now) || 0) || 0;
       if (minGap > 0 && drawAt > 0 && ptrIn() && now - drawAt < minGap - 1.2) { schedRaf(); return; }
       drawAt = now;
@@ -509,22 +533,26 @@ const rimCore = (function (root) {
         rfBox(now, aRd); rectAt = aRd ? now : 0;
       } else if (aRd && (!rectAt || now - rectAt >= (hasRo ? 500 : 64))) rdRec(now);
       const dark = isDk(), tk = toneKeyOf(dark);
+      const strength = tuning.rimStrength / 100, range = tuning.rimRange / 100;
       let compRim = null;
       const drawEntry = (e, maxR, gradR, vx, vy, minW) => {
         // Only the pane under the pointer gets a moving rim. In particular
         // the edge of a narrow Side Chat cannot light the main pet or lens.
-        const side=e.box?.hasAttribute('data-cp-side-composer');
-        const r = aRd && (sideTarget ? e.box===sideTarget : !side) ? e.rect : null;
+        const power=e.input ? amb*strength : amb;
+        if (e.input) { maxR *= range; gradR *= range; }
+        const r = aRd && power>0 && (sideTarget ? e.box===sideTarget : !e.side) ? e.rect : null;
+        if (!r && e.cl && e.ctx) return;
         let inR = false, lx = -9999, ly = -9999;
         if (r && r.width >= 4 && r.height >= 4 && (!minW || r.width >= minW)) {
           const xl = e.rb || e.rt ? 240 : maxR, yt = e.rb ? 80 : e.rt ? 340 : maxR, yb = e.rb ? 340 : e.rt ? 80 : maxR;
           if (x >= r.left - xl && x <= r.right + xl && y >= r.top - yt && y <= r.bottom + yb) { inR = true; lx = x - r.left; ly = y - r.top; }
         }
-        if (!side && !e.mm && !e.rb && !e.rt && e.box?.hasAttribute?.('data-composer-surface-variant')) {
-          const st = inR && ab(ly) < 220 ? mn(1, amb * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / 220) : 0;
+        if (!e.side && e.input) {
+          const reach=220*range;
+          const st = inR && ab(ly) < reach ? mn(1, power * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / reach) : 0;
           if (!compRim || st > compRim.strength) compRim = { localX: lx, strength: st, toneKey: tk, dark };
         }
-        if (e.ctx && paintRim(e, inR, lx, ly, gradR, dark, tk, amb)) return;
+        if (e.ctx && paintRim(e, inR, lx, ly, gradR, dark, tk, power, e.input ? tuning.rimLight / 100 : 1)) return;
         const setP = (k, cur, val) => (cur !== val ? (e.box.style.setProperty(k, val), val) : cur);
         e.px = setP(vx, e.px, inR ? `${lx.toFixed(1)}px` : '-9999px'); e.py = setP(vy, e.py, inR ? `${ly.toFixed(1)}px` : '-9999px');
       };
@@ -542,7 +570,12 @@ const rimCore = (function (root) {
     let sbT = null, sbR = false, sbAt = 0;
     const inSb = (t, now) => (t && t === sbT && now - sbAt < 120) ? sbR : (sbT = t || null, sbAt = now, sbR = !!T(() => t?.closest?.(SB_SEL)));
     const farRect = (e, d, px0 = ptr.x, py0 = ptr.y) => { const r = e?.rect; return !!(r && !dis(e.box) && (r.width < 4 || r.height < 4 || px0 < r.left - d || px0 > r.right + d || py0 < r.top - d || py0 > r.bottom + d)); };
-    const farAll = (px0 = ptr.x, py0 = ptr.y) => rectAt > 0 && pB.every((e) => e.cl && farRect(e, 360, px0, py0)) && (!oE || (oE.cl && farRect(oE, 200, px0, py0)));
+    const farAll = (px0 = ptr.x, py0 = ptr.y) => rectAt > 0 && pB.every(e => {
+      if (!e.cl) return false;
+      if (sideTarget ? e.box !== sideTarget : e.side) return true;
+      if (e.input && !tuning.rimStrength) return true;
+      return farRect(e,e.input ? 280 * (tuning.rimRange / 100) : 360,px0,py0);
+    }) && (!oE || (oE.cl && farRect(oE, 200, px0, py0)));
     const onPointerMove = (ev,side) => {
       if (dead() || isWB()) return;
       if(sideTarget!==side){sideTarget=side;rstP();}
@@ -552,8 +585,12 @@ const rimCore = (function (root) {
       const now = pNow(), rimOn = isRimOn();
       if (!side && inSb(ev?.target, now)) { ptr.x = ptr.y = -9999; rstP(); if (rimOn && hasLitRim()) schedRaf(); else clrRaf(); onAct?.(now); return; }
       if (rimOn && !raf) {
-        if (!pD && dpx > -9000 && ab(x - dpx) < 0.5 && ab(y - dpy) < 0.5) { onAct?.(now); return; }
-        const idleBoxes = !pD && !hasLitRim() && ((pB.length > 0 && farAll(x, y)) || (!pB.length && !oE && !getTrk() && cacheAt > 0 && now - cacheAt < 2500));
+        // Keep the glass geometry useful during long passes outside the
+        // composer. Refresh it once per cache lifetime on pointer input only,
+        // instead of making each subsequent glint read its own rectangle.
+        const stale = rectAt && now-rectAt>=500 && tuning.rimStrength && gh(CS+'glass')==='1';
+        if (!pD && !stale && dpx > -9000 && ab(x - dpx) < 0.5 && ab(y - dpy) < 0.5) { onAct?.(now); return; }
+        const idleBoxes = !pD && !stale && !hasLitRim() && ((pB.length > 0 && farAll(x, y)) || (!pB.length && !oE && !getTrk() && cacheAt > 0 && now - cacheAt < 2500));
         if (!idleBoxes) schedRaf();
       }
       onAct?.(now);
@@ -565,7 +602,16 @@ const rimCore = (function (root) {
         clrRaf(); pB.forEach(clrEnt); clrEnt(oE); emitComp(null); armIdle();
       } else schedRaf();
     });
-    const onVis = alive(() => { if (isH()) hidRim(); else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; rstP(); schedRaf(); } });
+    const onVis = alive(() => { if (isH()) offRim(); else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; rstP(); schedRaf(); } });
+    const onTuning = alive(() => {
+      // Do not invalidate measurements, re-create canvases, or wake the
+      // wallpaper when a local setting changes in this or another window.
+      rstP();
+      if (!tuning.rimStrength) {
+        for (const e of pB) if (e.input) zEnt(e,true);
+        emitComp(null);
+      } else wake();
+    });
     const onWinBlur = alive(offRim), syncBusRects = alive(() => { if (canDraw() && !rectAt) rdRec(); });
     const ancOf = (a, b) => { if (!a || !b) return false; if (isFn(a.contains)) return a.contains(b); for (let c = b; c; c = c.parentElement) if (c === a) return true; return false; };
     const isRootT = (t, d, w) => !t || t === d || t === d?.documentElement || t === d?.body || t === w;
@@ -576,7 +622,9 @@ const rimCore = (function (root) {
       rstD(); if (!canDraw() || (!pB.length && !oE) || (!hasLitRim() && !oE && pB.every((e) => dis(e.box)))) return;
       const bus = busOf(); if (bus?.measure) bus.measure('rim:rects', syncBusRects); schedRaf();
     });
-    const ANIM_IGN = '.cp-smooth-caret,[data-lexical-editor="true"],[contenteditable="true"],.cp-crab,[aria-busy="true"]';
+    // These overlays move independently. Their transitions never change
+    // the composer's rectangle, even though they share a layout parent.
+    const ANIM_IGN = '.cp-smooth-caret,[data-lexical-editor="true"],[contenteditable="true"],#codex-prism-mascot-host,.cp-glass-light,.cp-crab,[aria-busy="true"]';
     const GEOM_TR = /^(?:width|height|(?:max|min)-(?:width|height)|padding|margin|border-(?:width|top-width|right-width|bottom-width|left-width|radius)|flex|grid|inset|top|left|right|bottom|transform|translate|scale)(?:-|$)/i;
     const onAnimEnd = (ev) => {
       if (dead()) return;
@@ -597,12 +645,13 @@ const rimCore = (function (root) {
       const d = getDoc(), w = winOf(d);
       if (d?.[m]) for (const [t, f, o] of [['visibilitychange', onVis], ['transitionend', onAnimEnd, CAP], ['animationend', onAnimEnd, CAP]]) d[m](t, f, o);
       d?.documentElement?.[m]?.('pointerleave', onLeave);
+      w?.[m]?.('codex-prism-rim-tuning', onTuning);
       if (w?.[m]) for (const [t, f, o] of [['blur', onWinBlur], ['scroll', onScroll, CAP], ['resize', onResize, CAP], ['codex-prism-wp-vars-updated', onWpVars], ['codex-prism-composer-geom-dirty', invalidateGeometry]]) w[m](t, f, o);
     };
     readWpSpec(); bindEv('addEventListener');
     const clrSb = () => { sbT = null; sbAt = 0; }, discObs = (o) => { if (o) T(() => o.disconnect()); return null; };
-    const offOrHide = () => (isH() ? (hidRim(), 1) : !isRimOn() ? (gM(() => { prOrp(0); offRim(); }), 1) : 0);
-    const invalidateMetrics = () => { rstD(1); rstBr(); readWpSpec(); if (!dead()) gM(() => { prOrp(); if (isH()) hidRim(); else if (!isRimOn()) offRim(); else wake(); }); };
+    const offOrHide = () => (isH() ? (offRim(), 1) : !isRimOn() ? (gM(() => { prOrp(0); offRim(); }), 1) : 0);
+    const invalidateMetrics = () => { rstD(1); rstBr(); readWpSpec(); if (!dead()) gM(() => { prOrp(); if (isH() || !isRimOn()) offRim(); else wake(); }); };
     const mountMissing = () => { let n = 0; for (const b of [...activeBoxes(),...spOn]) if (!dis(b) && ga(b, CV_A) !== '1') { ensureCv(b); n = 1; } return n; };
     const rescanNow = () => {
       rstD(1); clrSb(); readWpSpec();

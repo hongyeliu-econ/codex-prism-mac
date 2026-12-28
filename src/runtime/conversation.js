@@ -1,10 +1,13 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
+ * Cached page handoff inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · modified for macOS 2026-12-17
  * Bind the upstream horizon, ripple field and pointer optics to visible Codex
  * surfaces. Never replace transcript nodes or animate historical turns. */
 function mountConversation() {
-  let pane, fieldHost, composer, rim, layer, sky, glyphs, waves, gridKey;
+  let pane, fieldHost, composer, historyScope, rim, layer, sky, glyphs, waves, gridKey;
+  let switching=false;
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0, skyKey = '', fieldWidth=0, fieldHeight=0;
@@ -184,7 +187,7 @@ function mountConversation() {
       rim = rimCore.createPrismRimCanvasController({
         isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
         motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs:pacer.gap,
-        getBubbles:()=>historyWindow.bubbles() ?? [...(pane?.querySelectorAll('[data-user-message-bubble]')||[])].filter(taskVisible),
+        getBubbles:()=>historyWindow.bubbles() ?? [...(historyScope?.querySelectorAll('[data-user-message-bubble]')||[])].filter(taskVisible),
         getActiveBox:()=>composer, getSideBoxes:sideBoxes,
         getAmbientIntensity: () => config.intensity / 100, getAccentTone: spectrum,
         canMountRealCanvas: el => el===composer || el.hasAttribute(sideData) || el.hasAttribute('data-user-message-bubble'),
@@ -477,12 +480,15 @@ function mountConversation() {
   function scan() {
     rescanId = 0;
     if (disposed || sleeping) return;
+    const handoff=switching;
+    switching=false;
     // Native activity text and tool state can change on every streamed update.
     // Reuse the active composer and geometry unless a layout scan also arrived.
     const reuse=taskOnly && (!pendingScan || scrolled) &&
       composer?.isConnected && pane?.contains(composer) && !inactiveSurface(composer) && !inSideChat(composer);
     taskOnly=false;
-    if (reuse) return syncTask(true,false);
+    if (reuse) return syncTask(true,scrolled ? tasks.refresh(composer,pane,historyWindow.taskTurn) :
+      tasks.read(composer,pane,historyWindow.taskTurn()));
     const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
     const nextSides=new Map(),nextShells=new Set(),targets=new Set();
     const visible = candidates.filter(el => {
@@ -506,19 +512,35 @@ function mountConversation() {
       if(!nextSides.get(panel)?.contains(doc.activeElement))nextSides.set(panel,el);
       return false;
     });
-    observeShells(nextShells);
     const next = visible.find(el => el.contains(doc.activeElement)) || visible.at(-1);
+    // Only bridge a transient empty frame. A switch with a ready editor
+    // commits immediately, including if the sidebar is still scrolling.
+    if(handoff && !next && composer?.isConnected && inactiveSurface(composer)){
+      rescanId=requestAnimationFrame(scan);
+      return;
+    }
+    observeShells(nextShells);
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
-    const same = next && composer === next;
+    const page=taskPage(next,main);
+    const scope=main?.contains(page) ? page : main;
+    const same = next && composer===next && historyScope===scope;
+    const split=next?.closest('[data-app-shell-main-pane][data-app-shell-workspace-layout="split"]');
+    const field=split && main?.contains(split) && split.clientWidth && split.clientHeight ? split : main;
+    // A single main surface may retain many hidden conversations. Share the
+    // visible page's tail and read native controls before replacing overlays.
+    const historyChanged=historyWindow.sync(scope);
+    const task=tasks.read(next,main,historyWindow.taskTurn());
     pendingScan=false;
+    if(handoff || composer!==next)endScroll();
     if (composer !== next) {
-      endTyping(); endScroll(); releaseRim(); composer=next; rimDirty=true;
+      endTyping(); releaseRim(); composer=next; rimDirty=true;
       menus.delete(host);pickerOpen=!!menus.size;
     }
+    if(historyChanged || historyScope!==scope)rimDirty=true;
+    historyScope=scope;
     if (pane !== main) { releaseSky(); pane = main; }
     // The split can resize or move independently of the outer conversation.
-    const split=next?.closest('[data-app-shell-main-pane][data-app-shell-workspace-layout="split"]');
-    fieldHost=split && main?.contains(split) && split.clientWidth && split.clientHeight ? split : main;
+    fieldHost=field;
     if(layer && layer.parentElement!==fieldHost)releaseSky();
     if(pane){targets.add(pane);targets.add(fieldHost);}
     if(split)targets.add(split);
@@ -526,20 +548,17 @@ function mountConversation() {
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
     heat?.place(home ? composer : null,pane);
-    if(historyWindow.sync(pane)) rimDirty=true;
-    syncTask(same,true,nextSides);
+    syncTask(same,task,nextSides);
   }
-  function syncTask(same,layout,nextSides) {
-    const task=!layout && scrolled ? tasks.refresh(composer,pane,historyWindow.taskTurn) :
-      tasks.read(composer,pane,historyWindow.taskTurn());
+  function syncTask(same,task,nextSides) {
     const running=task.busy;
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
     if (start || finished) readingClock.touch();
     streaming = running;
     focused = !!composer?.contains(doc.activeElement);
-    feedback.apply(composer,pane,task);
-    if (layout) {
+    feedback.apply(composer,pane,task,!!nextSides);
+    if (nextSides) {
       controls.apply(composer);
       glass.apply(composer);
       syncSides(nextSides);
@@ -570,12 +589,25 @@ function mountConversation() {
   }
   const observer = new MutationObserver(changes => {
     if (disposed || !config.enabled) return;
+    // Cached tabs can commit visibility, scroll and editor changes separately.
+    // Reconcile the final page once. Bypass the scroll hold for the handoff,
+    // without disturbing independent, already mounted right-hand tabs.
+    if(!switching && changes.some(c=>c.attributeName==='data-app-shell-active-page' && !c.target.closest(rightSurface))){
+      switching=true;
+      taskOnly=false;
+      controls.turnChanged();
+      historyWindow.dirty();
+      if(!rescanId)rescanId=requestAnimationFrame(scan);
+      dock?.schedulePosition();
+    }
+    if(switching && !sides.size)return;
     const details=needsTaskDetails();
     const added=details?watchWithDetails:watchFor, removed=details?removedWithDetails:removedMarkers;
     let count = 0;
     for (const change of changes) {
       const {target,attributeName:attr,addedNodes:add,removedNodes:drop}=change;
       if(target.id==='codex-prism-mascot-host')continue;
+      if(switching && !target.closest(rightSurface))continue;
       // A simple text replacement cannot insert new controls. Dedicated
       // activity slots are observed separately by the task reader.
       if(!attr && add.length<=1 && drop.length<=1 && add[0]?.nodeType!==1 && drop[0]?.nodeType!==1)continue;
@@ -646,12 +678,7 @@ function mountConversation() {
           else if(inside(target,nativeTurn+','+taskApprovalNode+','+taskControls+',[data-turn-transcript]'))scheduleTask();
           continue;
         }
-        if(attr==='data-content-search-turn-key' || attr==='data-turn-id' || attr==='data-app-shell-active-page')controls.turnChanged();
-        if(attr==='data-app-shell-active-page'){
-          endScroll();
-          historyWindow.dirty();
-          dock?.schedulePosition();
-        }
+        if(attr==='data-content-search-turn-key' || attr==='data-turn-id')controls.turnChanged();
         if(attr==='data-app-shell-active-page' || attr==='data-composer-placement' ||
            attr==='data-composer-rail-placement' || attr==='data-app-shell-workspace-layout')scheduleScan();
         else if(attr!=='aria-label' || (details && tasks.active && target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) ||
@@ -759,7 +786,7 @@ function mountConversation() {
     controls.destroy();tasks.destroy();glass.destroy();
     heat?.place(null,null);
     historyWindow.clear();releaseRim();releaseSky();
-    composer=fieldHost=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
+    composer=fieldHost=historyScope=pane=null;streaming=pickerOpen=pendingScan=switching=false;finishAt=0;
   }
   function refresh() {
     readingClock.apply();

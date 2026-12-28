@@ -1,4 +1,15 @@
-# Codex Prism for macOS · R7
+# Codex Prism for macOS · R8
+
+## v0.3.11 · R8 · 2026-12-28
+
+本机构建，保留 v0.3.10 的配色、连续动效、侧聊背景和默认排版。
+
+- 跨缓存会话复用桌宠舞台、时钟和用量文字。减少流式进度更新、玻璃高光和光标的重复工作，及时释放卸载的任务进度。
+- 主聊天和侧聊共用可调的流光强度、范围与亮度。正文与代码块可独立设置和还原。面板切换时保留编辑状态，图片预览期间保留磨砂底色。
+- 新增四种桌宠的图鉴与动作预览，不改变经验或队伍。
+- 选择记录用量后可查看按日或周汇总的趋势、平均输出速度、缓存命中率。若收到有效的本机 Codex 额度更新，可显示余量、重置时间及基于近期变化的估算。额度数据仅留在窗口内存中。
+
+Local R8 build. Cached chat switches reuse the companion stage and update timer and usage text in place. This version adds composer lighting controls, independent message and code block typography, a pet gallery and more stable glass during image previews. Opt-in history includes daily and weekly trends, sampled speed and cache hits. Recent local Codex reports can provide in-memory estimates for each quota period. Existing defaults and the update channel are preserved.
 
 ## v0.3.10 · R7 · 2026-12-27
 

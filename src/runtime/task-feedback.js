@@ -1,3 +1,5 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
+ * Clock and layout work inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -278,13 +280,15 @@ function mountTaskFeedback(away=()=>false) {
     const animation=flowAnim;
     animation.onfinish=()=>{if(animation===flowAnim)stopFlow();};
   }
+  function watchHeader(){
+    if(bar)size.unobserve(bar);
+    const bars=Array.from(doc.querySelectorAll('[data-app-shell-titlebar]')).filter(taskVisible);
+    bar=bars.length===1 ? bars[0] : bars.find(n=>n.offsetWidth);
+    if(bar)size.observe(bar);
+  }
   function position(){
     if(!chip || !pane?.isConnected)return;
-    if(!bar?.isConnected || !taskVisible(bar)){
-      if(bar)size.unobserve(bar);
-      bar=[...doc.querySelectorAll('[data-app-shell-titlebar]')].find(n=>taskVisible(n) && n.offsetWidth);
-      if(bar)size.observe(bar);
-    }
+    if(!bar?.isConnected || !taskVisible(bar))watchHeader();
     const r=pane.getBoundingClientRect();
     const top=bar?.getBoundingClientRect();
     // The island lives under body. Host rectangles are viewport pixels
@@ -324,7 +328,7 @@ function mountTaskFeedback(away=()=>false) {
     if(!clock || doc.hidden)return;
     const elapsed=Math.max(0,(finishedAt||taskNow())-started),secs=Math.floor(elapsed/1000);
     const display=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
-    if(clock.textContent!==display)clock.textContent=display;
+    if(clock.data!==display)clock.data=display;
     if(!finishedAt)clockTimer=setTimeout(tick,Math.ceil(1000-elapsed%1000));
   }
   function updateIsland(state) {
@@ -334,24 +338,22 @@ function mountTaskFeedback(away=()=>false) {
     }
     const {phase,activity='working',files,test}=state;
     const running=phase==='working', kind=running?activity:phase;
-    const names={
-      working:text('处理中','Working'),editing:text('正在编辑','Editing'),running:text('运行命令','Running'),
-      testing:text('正在测试','Testing'),approval:text('等待确认','Needs input'),
-      done:text('回复完成','Reply ready'),error:text('任务出错','Task error'),stopped:text('已停止','Stopped'),
-    };
     if(!chip){
       label=el('span','cp-status-title');
       meta=el('span','cp-status-meta');
       glyph=el('span','cp-status-glyph');
-      clock=el('span','cp-status-clock');
-      clock.setAttribute('aria-hidden','true');
+      clock=doc.createTextNode('');
+      const face=el('span','cp-status-clock',clock);
+      face.setAttribute('aria-hidden','true');
       glyph.setAttribute('aria-hidden','true');
-      chip=el('div','cp-task-island',glyph,label,meta,clock);
+      chip=el('div','cp-task-island',glyph,label,meta,face);
       chip.setAttribute('role','status');
       chip.id='codex-prism-task-island';
-      doc.body.append(chip);
+      // Initial ResizeObserver delivery sees the final host layout before
+      // paint. Avoid synchronously flushing layout around a newly added chip.
+      watchHeader();
       size.observe(pane);
-      position();
+      doc.body.append(chip);
     }else if(bar && !bar.isConnected)position();
     if(!running && !finishedAt){
       finishedAt=taskNow();
@@ -360,6 +362,11 @@ function mountTaskFeedback(away=()=>false) {
     if(!clockTimer || !running)tick();
     const key=[kind,files,test,!!demo,config.language,de.lang,moving()].join(':');
     if(key===stamp)return;
+    const names={
+      working:text('处理中','Working'),editing:text('正在编辑','Editing'),running:text('运行命令','Running'),
+      testing:text('正在测试','Testing'),approval:text('等待确认','Needs input'),
+      done:text('回复完成','Reply ready'),error:text('任务出错','Task error'),stopped:text('已停止','Stopped'),
+    };
     const prior=chip.dataset.phase;
     stamp=key;setAttr(chip,'data-phase',kind);
     setAttr(chip,'data-still',moving()?null:'');
@@ -392,7 +399,7 @@ function mountTaskFeedback(away=()=>false) {
       if(chip)enter=chip.animate([{opacity:1},{opacity:0,transform:'translateY(-3px) scale(.96)'}],{duration:180,fill:'forwards'});
     },phase==='stopped'?810:2200);
   }
-  function paint(state,trigger=false) {
+  function paint(state,trigger=false,refreshPet=true) {
     if(!box||!pane)return;
     const phase=state.phase;
     if(phase!==lastPhase || trigger){
@@ -404,7 +411,7 @@ function mountTaskFeedback(away=()=>false) {
       lastPhase=phase;
     }
     if(!config.taskFlow||!moving()||away())stopFlow();
-    mascot.apply(box,phase,state.activity,!!demo,live.busy?live.turn:null);
+    if(refreshPet)mascot.apply(box,phase,state.activity,!!demo,live.busy?live.turn:null);
     updateIsland(state);
   }
   let demoTimer;
@@ -412,15 +419,27 @@ function mountTaskFeedback(away=()=>false) {
     if(demo){lastPhase=live.phase;started=timing?.at||0;finishedAt=0;dropIsland();stopFlow();}
     clearTimeout(demoTimer);demo=null;
   }
-  function clear(){
-    endDemo();dropIsland();stopFlow();
+  function clear(keepIsland=false){
+    endDemo();stopFlow();
+    if(keepIsland){
+      clearTimeout(clockTimer);clockTimer=0;
+      size.disconnect();bar=null;
+    }else dropIsland();
     live={phase:'idle'};lastPhase='idle';pane=box=view=timing=null;started=finishedAt=0;
     if(disposed || !config.enabled || !config.taskIsland)clocks.clear();
   }
-  function apply(target,main,state) {
+  function apply(target,main,state,layout=true) {
     const page=taskPage(target,main);
     const same=box===target && pane===main && view===page;
-    if(!same){clear();box=target;pane=main;view=page;}
+    if(!same){
+      // Keep the running indicator between two active views, never its
+      // clock owner, old measurements, demo, completion fade or timer.
+      const carry=!!(chip?.isConnected && config.enabled && config.taskIsland && !doc.hidden &&
+        !demo && live.busy && state.busy && target && main);
+      clear(carry);
+      box=target;pane=main;view=page;
+      if(carry){watchHeader();size.observe(pane);}
+    }
     if(!config.enabled || !config.taskIsland){clocks.clear();timing=null;}
     if(!box||!main){mascot.apply(null,'idle');return;}
     if(state.phase!==live.phase || !config.enabled)endDemo();
@@ -435,8 +454,11 @@ function mountTaskFeedback(away=()=>false) {
     }else if(live.phase==='working' && (state.phase!=='idle' || (live.turn?.isConnected && taskVisible(live.turn)))){
       clocks.finish(timing,live.turn);
     }
+    // Counter-only updates cannot move the editor, team or workbench.
+    const refreshPet=layout || !same || demo || live.turn!==state.turn ||
+      live.phase!==state.phase || live.busy!==state.busy || live.activity!==state.activity;
     live=state;
-    paint(demo||live,start);
+    paint(demo||live,start,refreshPet);
   }
   function preview(activity) {
     if(!box || !config.enabled || doc.hidden)return false;

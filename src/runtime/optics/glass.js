@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
@@ -54,7 +55,7 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
   const maps=new Map();
-  let pending=0, deferred, hot='', xPx, yPx, lit;
+  let pending=0, deferred, hot='', xPx, yPx, lit, lastRect, appliedRange;
   const reduced=win.matchMedia('(prefers-reduced-transparency: reduce)');
   const node=(name,attrs)=>{
     const n=doc.createElementNS(ns,name);
@@ -72,22 +73,26 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
     doc.body.append(svg);
   }
   function suspend() {
-    pointer=null;
+    pointer=lastRect=null;
     cancelAnimationFrame(frame); frame=0;
+  }
+  function cool() {
+    if (lit && hot) lit.style.removeProperty('--cp-hot');
+    hot='';
   }
   function resetLight() {
     suspend();
-    if (lit && hot) lit.style.removeProperty('--cp-hot');
-    hot='';lit=xPx=yPx=undefined;
+    cool();
+    lit=xPx=yPx=appliedRange=undefined;
   }
   function forgetSide(side) {
     if(pointer?.side===side)suspend();
     if(lit && lit===side.light){
-      if(hot)lit.style.removeProperty('--cp-hot');
-      hot='';lit=xPx=yPx=undefined;
+      cool();
+      lit=xPx=yPx=appliedRange=undefined;
     }
   }
-  function release(){
+  function release(keepLens=false){
     clearTimeout(pending); pending=0;
     deferred=null;
     resetLight();
@@ -100,8 +105,12 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
       }
     }
     box?.removeAttribute('data-cp-glass');
-    specular?.remove(); svg?.remove();
-    box=specular=svg=image=displacement=null; geometry='';
+    specular?.remove();
+    box=specular=null; geometry='';
+    if(!keepLens){
+      svg?.remove();
+      svg=image=displacement=null;
+    }
     xPx=yPx=undefined;
   }
   function refreshMap(w,h,radius,key){
@@ -133,7 +142,10 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
       return;
     }
     if (next!==box || !specular?.isConnected) {
-      release();
+      // The definition is a document-level map of edge normals only. Keep
+      // the decoded image on a direct composer swap. Rebind all local paint
+      // state and let refreshMap replace the map if its geometry differs.
+      release(!!(svg?.isConnected && image?.isConnected && displacement?.isConnected));
       box=next;
       box.querySelectorAll(':scope > .cp-glass-light').forEach(node=>node.remove());
       specular=doc.createElement('i');
@@ -162,38 +174,66 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
   let paintedAt=0;
   function paint(now) {
     frame=0;
-    if(!pointer)return;
+    if(!pointer || !tuning.rimStrength || doc.hidden)return cool();
     const target=pointer.side?pointer.side.box:box;
     const light=pointer.side?pointer.side.light:specular;
     if(!light?.isConnected || !target?.isConnected)return resetLight();
     if (now-paintedAt<pacer.gap(now)) {frame=requestAnimationFrame(paint);return;}
     paintedAt=now;
     if(lit!==light){
-      if(lit && hot)lit.style.removeProperty('--cp-hot');
-      lit=light;hot='';xPx=yPx=undefined;
+      cool();
+      lit=light;xPx=yPx=appliedRange=undefined;
     }
     // The rim already reads the composer's viewport geometry before painting.
     // Sharing it avoids forcing a layout after writing the canvas styles.
     const measured=measuredBox?.(target,now);
-    const r=measured?.rect || target.getBoundingClientRect();
+    const r=lastRect=measured?.rect || target.getBoundingClientRect();
     const x=pointer.x-r.x, y=pointer.y-r.y;
     const gap=Math.hypot(Math.max(-x,0,x-r.width),Math.max(-y,0,y-r.height));
     const s=light.style;
-    if (gap>=125) {
-      if (hot) {s.removeProperty('--cp-hot');hot='';}
-      return;
+    const range=tuning.rimRange/100, reach=125*range;
+    if (gap>=reach) return cool();
+    if (appliedRange!==range) {
+      appliedRange=range;
+      if(range!==1)s.setProperty('--cp-rim-range',String(range));
+      else if(s.getPropertyValue('--cp-rim-range'))s.removeProperty('--cp-rim-range');
     }
     const zoom=measured?.zoom || target.currentCSSZoom || 1;
-    const nextHot=(1-gap/125).toFixed(2), nx=Math.round(x/zoom), ny=Math.round(y/zoom);
+    const nextHot=((1-gap/reach)*(tuning.rimStrength*tuning.rimLight/10000)).toFixed(2);
+    const nx=Math.round(x/zoom), ny=Math.round(y/zoom);
     if(hot!==nextHot) s.setProperty('--cp-hot',hot=nextHot);
     if(xPx!==nx) {xPx=nx;s.setProperty('--cp-x',nx+'px');}
     if(yPx!==ny) {yPx=ny;s.setProperty('--cp-y',ny+'px');}
   }
   function move(e,side) {
     if ((!box && !side?.light && !lit) || !moving() || e.pointerType==='touch') return;
-    pointer={x:e.clientX,y:e.clientY,side};
-    if (!frame) frame=requestAnimationFrame(paint);
+    if(e.target?.id==='codex-prism-dock-host'){
+      if(pointer || hot)resetLight();
+      return;
+    }
+    const x=e.clientX,y=e.clientY;
+    const same=pointer && pointer.x===x && pointer.y===y && pointer.side===side;
+    if(!same)pointer={x,y,side};
+    if(frame || !tuning.rimStrength)return;
+    // With fresh rim measurements, a cold glint cannot change until the
+    // pointer gets within reach. Skip the callback, not an animation frame
+    // of an active highlight. During a resize the cached entry is absent.
+    if (!hot || same) {
+      const r=measuredBox?.(side ? side.box : box,performance.now())?.rect;
+      if(r) {
+        if(same && r===lastRect)return;
+        const reach=125*(tuning.rimRange/100);
+        if(!hot && (x<r.left-reach || x>r.right+reach || y<r.top-reach || y>r.bottom+reach))return;
+      }
+    }
+    frame=requestAnimationFrame(paint);
   }
+  listen(win,'codex-prism-rim-tuning',()=>{
+    if(!tuning.rimStrength) {
+      cancelAnimationFrame(frame);frame=0;
+      cool();
+    } else if(pointer && !frame && moving() && !doc.hidden && !deferring())frame=requestAnimationFrame(paint);
+  });
   listen(win,'blur',resetLight);
   listen(doc,'pointerleave',resetLight);
   listen(de,'pointerleave',resetLight);

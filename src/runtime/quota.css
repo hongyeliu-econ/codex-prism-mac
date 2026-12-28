@@ -1,0 +1,27 @@
+/* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
+.cp-quota {
+  display:grid;
+  gap:8px;
+  padding:10px 12px;
+  border-radius:var(--radius-control);
+  background:var(--recessed);
+  color:var(--ink-primary);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.cp-quota strong,.cp-quota-line b {font-weight:600;}
+.cp-quota-row {
+  display:grid;
+  gap:3px;
+  color:var(--ink-secondary);
+  font-size:12px;
+  line-height:1.5;
+}
+.cp-quota-line {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--ink-primary);}
+.cp-quota-asof {font-size:11.5px;color:var(--ink-muted);}
+.cp-quota-meter {height:4px;margin:2px 0;border-radius:4px;background:var(--hairline-strong);}
+.cp-quota-meter i {display:block;height:100%;border-radius:inherit;background:var(--accent);}
+@media (forced-colors:active) {
+  .cp-quota-meter {background:Canvas;outline:1px solid CanvasText;}
+  .cp-quota-meter i {background:Highlight;forced-color-adjust:none;}
+}

@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* macOS port · modified 2026-12-17 · GPL-3.0-only */
@@ -265,7 +266,7 @@ function appearanceView(ui) {
   return [
     el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()}),
       text('跟随 Codex 的深色或浅色模式切换配色。','Match the light or dark mode selected in Codex.')))),themes),
-    readingContrast(),surfaces,
+    readingContrast(),...(typeof readingTypeCard==='function'?[readingTypeCard()]:[]),surfaces,
     card(heading(text('对话用量','Conversation usage')),
       usageToggle('contextCapsule',text('上下文胶囊','Context capsule'),text('显示这次对话已使用的上下文比例。','Show how much of the context window this chat has used.')),
       featureOption('hideNativeRing',text('隐藏原生上下文环','Hide native context ring'),
@@ -433,6 +434,7 @@ function motionView(ui) {
       line(caretTitle,toggle(caretTitle,config.smoothCaret,v=>patchConfig({smoothCaret:v}),
         text('打字时光标会平滑移动。需要选择顺滑或灵动。','Animate the caret as you type. Requires Smooth or Ultra.'))),
       !moving() && note(text('轻微、关闭或系统减少动态效果时，使用原生光标。','Minimal, Off and reduced motion use the native caret.'))),
+    ...(typeof rimTuningCard==='function'?[rimTuningCard()]:[]),
     card(heading(text('任务反馈','Task feedback'),icon('motion',16)),
       option('taskFlow',text('任务流光','Task glow'),
         text('任务开始或完成时，输入框边缘会闪过一道光。','A light runs around the input box when a task starts or finishes.')),
@@ -611,7 +613,7 @@ function mascotView(ui) {
   return [
     el('section','themes',heading(title,toggle(title,pet.enabled,v=>update({enabled:v}),
       text('在输入框上方显示选中的像素桌宠。','Show your selected pixel companions above the input box.'))),roster),
-    team,wardrobe,
+    team,...(typeof petGallery==='function'?[petGallery(ui)]:[]),wardrobe,
     card(line(sizeTitle,segments(sizeTitle,[['sm',text('小巧','Small')],['md',text('标准','Regular')]],pet.size,v=>update({size:v}))),
       line(tiny,toggle(tiny,pet.minis,v=>update({minis:v}),
         text('在主力桌宠旁显示小螃蟹。','Add small crabs beside the main companions.'))),
@@ -636,7 +638,7 @@ function updateCard(ui) {
   const busy=['checking','fetching','applying'].includes(phase);
   const size=Math.ceil(bytes/1024)+' KB';
   const messages={
-    idle:['手动查询 R7 的 GitHub 正式版。确认后下载并验证签名。','Check R7 releases on GitHub. Confirm to download and verify a signed interface.'],
+    idle:['手动查询本分支的 GitHub 正式版。确认后下载并验证签名。','Check this fork’s GitHub releases. Confirm to download and verify a signed update.'],
     checking:['正在检查 GitHub 正式版…','Checking GitHub for releases…'],
     current:published && published!==current ?
       ['本机界面版本高于 GitHub 正式版 v'+published+'，已保留本机版本。','Your local UI is newer than the GitHub release v'+published+'. No changes made.'] :
@@ -698,8 +700,8 @@ function creditsCard() {
       credit(text('桌面版','Desktop port'),'XiGuaOhh/codex-prism','XiGuaOhh / Codex Prism'),
       credit(text('原作','Original'),'RMvdesi/obsidian-prism','RMvdesi / Obsidian Prism')),
     note('© 2026 RMvdesi · 0DNANCY · AG Pulse · LLYSH-HANNARI · yiheng8023 · chimney'),
-    note(text('R7 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
-      'R7 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
+    note(text('R8 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
+      'R8 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
     note(text('许可和完整署名见源码根目录或应用包内 Contents/Resources/Prism 中的文件。',
       'See these files in the source root or Contents/Resources/Prism inside the app.')),
     el('code','source','LICENSE · NOTICE · THIRD_PARTY_NOTICES.md'));
@@ -716,10 +718,10 @@ function systemView(ui) {
     card(heading(text('入口位置','Button position'),
       button('chip',text('恢复入口位置','Reset button position'),ui.resetTrigger,icon('undo',13),text('回到标题栏','Reset'))),
       note(text('拖动棱镜图标即可移位，按 Esc 取消。聚焦图标后可用方向键微调，按住 ⇧ 每次移动 10 像素。','Drag the prism to move it. Esc cancels. With the button focused, use arrow keys to move by 1 px or hold ⇧ for 10 px.'))),
-    card(heading('Codex Prism R7',el('span','metric','v'+UI_VERSION)),
-      note(text('macOS 独立修改版 · 2026-12-27','Independent macOS fork · 2026-12-27')),
-      (UI_VERSION==='0.3.8' || !heat) && note(text('R7 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R7。','R7 interface loaded. After your tasks finish, quit with ⌘Q and reopen Codex Prism to load all R7 components.')),
-      !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版 R7 替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a new R7 build.')),
+    card(heading('Codex Prism R8',el('span','metric','v'+UI_VERSION)),
+      note(text('macOS 独立修改版 · 2026-12-28','Independent macOS fork · 2026-12-28')),
+      (['0.3.8','0.3.9','0.3.10'].includes(UI_VERSION) || !heat) && note(text('R8 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R8。','R8 interface loaded. When tasks finish, quit with ⌘Q and reopen Codex Prism to load all R8 components.')),
+      !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a newer build.')),
       note(text('要恢复原界面，退出后从官方图标启动。','Quit and reopen from the official app icon to run without Prism.')),
       el('code','source',text('界面标识 ','UI build ')+VERSION)),
     ...(catalogs.releaseProject ? [updateCard(ui)] : []),

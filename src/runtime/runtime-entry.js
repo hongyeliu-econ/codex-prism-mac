@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 */
@@ -26,7 +27,10 @@ const titlebarSel = 'header[data-app-shell-titlebar="true"]';
 // Both the caret and the rim follow sidebar width changes, including 26.1212.
 const layoutSel = '[data-app-shell-main-pane],[data-app-shell-left-panel-appearance],[data-app-shell-workspace-row] > aside:has([data-sidebar-navigation-root])';
 const editorSel = composerSel + ' :is(.ProseMirror, [contenteditable="true"], textarea)';
-const styleVar = (name, value) => de.style.setProperty('--codex-prism-' + name, value);
+const styleVar = (name, value) => {
+  const key='--codex-prism-'+name;
+  if(de.style.getPropertyValue(key)!==String(value))de.style.setProperty(key,value);
+};
 
 function sendHost(payload) {
   if (disposed || typeof win.__codexPrismHostCall !== 'function') return false;
@@ -181,6 +185,7 @@ function viewPreferences() {
   function reset() {
     if(sendHost({type:'resetConfig'})){
       clear();clearSwitches();dock.resetTrigger();
+      viewTuning.reset();
       sideBackground(true);contrast('auto');setContinuousMotion(true);
       for(const name of Object.keys(features))feature(name,false);
       if(heat && (heat.prefs.enabled || heat.prefs.show || heat.prefs.range!=='365'))
@@ -266,6 +271,11 @@ function viewPreferences() {
 }
 const preferences=viewPreferences();
 config=preferences.receive(initial);
+// A still-running pre-R8 daemon may re-read an unpacked checkout without
+// knowing about the new modules. Keep its existing controls operational.
+const viewTuning=typeof createViewTuning==='function' ? createViewTuning() :
+  {values:{rimStrength:100,rimRange:100,rimLight:100},apply(){},reset(){}};
+const tuning=viewTuning.values;
 
 function patchConfig(patch, save = true) {
   if (disposed) return;
@@ -302,6 +312,7 @@ function applyAll(refreshDock = true) {
   styleVar('code-font', config.codeFont);
   styleVar('intensity', config.intensity / 100);
   styleVar('spring', moving() ? springLinear(motion() === 'ultra' ? 'default' : 'snappy').easing : 'ease-out');
+  viewTuning.apply();
   paper.apply(config);
   colors.apply(paper.media);
   caret.apply();

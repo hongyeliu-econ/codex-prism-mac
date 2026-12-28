@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Added 2026-12-26 · GPL-3.0-only · See NOTICE */
 import {test} from 'node:test';
@@ -30,6 +31,8 @@ test('upstream notices and license remain intact',()=>{
   assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R6.*2026-12-26/);
   assert.equal(published('NOTICE',13884),'f5897166141416efc4fc8742582b08e269508ddb34a042fc3b3e7dedff5f33fa');
   assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R7.*2026-12-27/);
+  assert.equal(published('NOTICE',15697),'59c6ae2a950981b66d0110f363870fde4d29d533d16cb876fc771f4e3e13138e');
+  assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R8.*2026-12-28/);
 });
 
 test('no donation asset or payment component in the app or an update',()=>{
@@ -39,11 +42,17 @@ test('no donation asset or payment component in the app or an update',()=>{
   assert.deepEqual(Object.keys(parts),UI_PARTS);
   assert.equal(UI_PARTS.length,30);
   const raw=file=>fs.readFileSync(path.join(root,'src/runtime',file),'utf8');
-  assert.deepEqual(UI_SOURCE_FILES,[...UI_PARTS,'usage-calendar.js','usage-calendar.css']);
+  const extras={
+    'composer-controls.js':['usage-calendar.js','quota.js'],
+    'composer-controls.css':['usage-calendar.css'],
+    'dock-views.js':['view-tuning.js','pet-gallery.js'],
+    'dock.css':['dock-tuning.css','pet-gallery.css','quota.css'],
+    'theme-styles.css':['typography.css','surface-polish.css'],
+  };
+  assert.deepEqual(UI_SOURCE_FILES,[...UI_PARTS,...Object.values(extras).flat()]);
   for(const file of UI_PARTS){
-    const extra=file==='composer-controls.js'?'\n;\n'+raw('usage-calendar.js'):
-      file==='composer-controls.css'?'\n'+raw('usage-calendar.css'):'';
-    assert.equal(parts[file],raw(file)+extra);
+    const expected=[file,...(extras[file]||[])].map(raw).join(file.endsWith('.js')?'\n;\n':'\n');
+    assert.equal(parts[file],expected);
   }
   for (const name of inputs) assert.doesNotMatch(name,/support[-/]|\.key$|\.p12$|config\.json$|\.log$/);
 });
@@ -108,16 +117,19 @@ test('the application staging list is explicit and its assembled UI matches both
   assert.deepEqual(files.sort(),[...inputs].sort());
 });
 
-test('a checkout missing one or both calendar files fails before publishing a partial UI',async t=>{
+test('a checkout missing any or all feature modules fails before publishing a partial UI',async t=>{
   const sample=dir(t);
   const src=path.join(sample,'src');
   fs.cpSync(path.join(root,'src'),src,{recursive:true});
   fs.copyFileSync(path.join(root,'package.json'),path.join(sample,'package.json'));
   const file=name=>path.join(src,'runtime',name);
   const compiler=pathToFileURL(file('bundle-compiler.mjs')).href;
+  fs.writeFileSync(file('quota.js'),'');
+  const empty=await import(compiler+'?empty');
+  assert.throws(()=>empty.readUpdateFiles(),/Incomplete quota sources/);
   fs.unlinkSync(file('usage-calendar.css'));
-  await assert.rejects(import(compiler+'?one'),/Missing calendar source/);
-  fs.unlinkSync(file('usage-calendar.js'));
+  await assert.rejects(import(compiler+'?one'),/Missing renderer module: usage-calendar.css/);
+  for(const n of UI_SOURCE_FILES.slice(UI_PARTS.length))if(n!=='usage-calendar.css')fs.unlinkSync(file(n));
   const both=await import(compiler+'?both');
   assert.throws(()=>both.readUpdateFiles(),/Incomplete calendar sources/);
   assert.throws(()=>both.compileRuntimeBundle(),/Incomplete calendar sources/);

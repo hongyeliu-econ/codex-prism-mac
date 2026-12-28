@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
@@ -62,6 +63,14 @@ function taskEvidence(root,selector){
 }
 const hasApproval=root=>!!taskEvidence(root,taskApproval);
 
+function taskActivity(slot,waiting,test,kind) {
+  const caption=slot?.textContent?.trim().slice(0,60)||'';
+  if(waiting || /^(?:等待(?:批准|授权|确认)|Waiting for (?:approval|permission))/i.test(caption))return 'approval';
+  if(test==='running' || kind==='test' || /^(?:正在(?:运行)?测试|Running tests|Testing\b)/i.test(caption))return 'testing';
+  if(['edit','write','apply_patch'].includes(kind) || /^(?:正在(?:编辑|修改|写入)|Editing\b|Writing\b)/i.test(caption))return 'editing';
+  if(['shell','command','exec_command'].includes(kind) || /^(?:正在运行|Running\b)/i.test(caption))return 'running';
+  return 'working';
+}
 // Collect explicit turn metrics in one traversal. Read only the dedicated
 // status caption and summary labels. Message text and tool output stay private.
 function readTaskDetails(turn,busy,waiting,watchActivity) {
@@ -90,12 +99,8 @@ function readTaskDetails(turn,busy,waiting,watchActivity) {
   let activity='working';
   if(busy) {
     if(slot?.closest('[data-markdown-text-style],[data-conversation-role="user"]'))slot=null;
-    watchActivity(slot);
-    const caption=slot?.textContent?.trim().slice(0,60)||'';
-    if(waiting || /^(?:等待(?:批准|授权|确认)|Waiting for (?:approval|permission))/i.test(caption)) activity='approval';
-    else if(test==='running' || kind==='test' || /^(?:正在(?:运行)?测试|Running tests|Testing\b)/i.test(caption)) activity='testing';
-    else if(['edit','write','apply_patch'].includes(kind) || /^(?:正在(?:编辑|修改|写入)|Editing\b|Writing\b)/i.test(caption)) activity='editing';
-    else if(['shell','command','exec_command'].includes(kind) || /^(?:正在运行|Running\b)/i.test(caption)) activity='running';
+    watchActivity(slot,waiting,test,kind);
+    activity=taskActivity(slot,waiting,test,kind);
   }
   return {activity,files,test};
 }
@@ -105,8 +110,20 @@ function mountTaskSignals(rescan) {
   // Only a previously observed draft on this exact turn may resume after
   // returning to a cached page. A fresh Steer/Queue control proves nothing.
   let drafts=new WeakMap();
-  const activityObserver=new MutationObserver(rescan);
-  function watchActivity(next) {
+  // Changing a progress counter in the native activity caption often leaves
+  // its displayed category unchanged. Compare only that slot. Structural and
+  // terminal state changes still go through the main conversation observer.
+  let captionWaiting,captionTest,captionKind;
+  const activityObserver=new MutationObserver(changes=>{
+    if(wasBusy && slot?.isConnected && tracking?.contains(slot) && taskVisible(slot) &&
+       !slot.closest('[data-markdown-text-style],[data-conversation-role="user"]') &&
+       changes.every(c=>c.type==='characterData' || (c.addedNodes.length<=1 && c.removedNodes.length<=1 &&
+         c.addedNodes[0]?.nodeType!==1 && c.removedNodes[0]?.nodeType!==1)) &&
+       taskActivity(slot,captionWaiting,captionTest,captionKind)===details.activity)return;
+    rescan();
+  });
+  function watchActivity(next,waiting,test,kind) {
+    captionWaiting=waiting;captionTest=test;captionKind=kind;
     if(slot===next)return;
     activityObserver.disconnect();slot=next;
     if(slot)activityObserver.observe(slot,{subtree:true,characterData:true,childList:true});
@@ -135,6 +152,13 @@ function mountTaskSignals(rescan) {
     }
     if(!config.enabled)drafts=new WeakMap();
     if(!owner || !pane || !config.enabled)return {busy:false,phase:'idle'};
+    // The host can recycle the transcript while Stop stays visible. Retain
+    // its key for a later remount, but release old progress text immediately.
+    if(tracking && !tracking.isConnected){
+      tracking=null;
+      watchActivity(null);
+      details={};
+    }
     const visibleControl=selector=>Array.from(owner.querySelectorAll(selector)).some(b=>b.offsetWidth && taskVisible(b));
     const approval=hasApproval(owner);
     const control=approval || visibleControl(stopControl);
@@ -175,7 +199,7 @@ function mountTaskSignals(rescan) {
       }
       clearTimeout(settle);
       pending=false;
-      if(last && !(other && terminal) && (last!==initialFinal || running) && (running || waiting || !tracking?.isConnected ||
+      if(last && (!other || running || waiting) && (last!==initialFinal || running) && (running || waiting || !tracking ||
           taskEvidence(last,'[data-live-response-surface],[data-turn-status="running"]'))){
         tracking=last;trackingKey=id;tailDirty=false;
       }

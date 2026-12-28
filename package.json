@@ -1,7 +1,7 @@
 {
   "name": "codex-prism-mac",
-  "description": "Unofficial Codex Prism for macOS fork. R7 modified 2026-12-27. See NOTICE for original authors.",
-  "version": "0.3.10",
+  "description": "Unofficial Codex Prism for macOS fork. R8 modified 2026-12-28. See NOTICE for original authors.",
+  "version": "0.3.11",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",

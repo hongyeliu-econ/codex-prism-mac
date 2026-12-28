@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
  * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
 /* Obsidian Prism Dock - Shadow DOM Layout, Rail, Header, Ghost and Groups
@@ -29,13 +30,13 @@
   pointer-events: auto;
   -webkit-app-region: no-drag;
   app-region: no-drag;
-  transform: translate3d(0, 0, 0);
+  /* Keep the native blur stable. Resizing or pinning must not animate
+     layout on every frame, and the resting panel needs no 3D transform. */
+  transform: translateX(0);
   opacity: 1;
   transition:
-    transform 220ms var(--ease-dock),
-    opacity 180ms ease,
-    background 180ms ease,
-    width 200ms var(--ease-dock);
+    transform 210ms var(--ease-dock),
+    opacity 145ms ease-out;
 }
 .prism-dock::before {
   content: "";

@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
  * Adapted from XiGuaOhh/codex-prism v0.4.7, composer-controls.css. */
 #codex-prism-heatmap[hidden] {display:none!important}
@@ -69,6 +70,29 @@
   & .cp-heat-key i {display:inline-block;width:9px;height:9px}
   & .cp-heat-detail {color:var(--hm-muted);font:inherit;overflow-wrap:anywhere;text-wrap:balance}
   & .cp-heat-paused {padding:1px 6px;background:var(--hm-hover);border-radius:5px;white-space:nowrap}
+  & .cp-heat-insights,& .cp-heat-averages {
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    gap:6px clamp(10px,4cqi,26px);color:var(--hm-muted);font-size:11px;
+  }
+  & .cp-heat-insights {padding-top:8px;margin-top:8px;border-top:1px solid var(--cp-line)}
+  & .cp-heat-insights .cp-heat-ranges {margin-inline-start:0}
+  & .cp-heat-averages span {display:flex;align-items:baseline;gap:6px;cursor:help}
+  & .cp-heat-averages strong {font-size:12px;font-weight:610;color:var(--cp-ink);overflow-wrap:anywhere}
+  & .cp-heat-bars {
+    display:grid;grid-template-columns:repeat(var(--hm-periods),minmax(0,1fr));
+    height:clamp(52px,13cqi,90px);gap:2px;
+    background:linear-gradient(transparent calc(50% - .5px),var(--cp-line) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px));
+    border-bottom:1px solid var(--cp-line);
+  }
+  & .cp-heat-bars [data-day] {display:flex;align-items:end;justify-content:center;box-shadow:none;border-radius:3px}
+  & .cp-heat-bars [data-day]::before {
+    content:"";width:100%;max-width:40px;height:max(2px,var(--hm-share));border-radius:3px 3px 0 0;
+    background:color-mix(in srgb,var(--hm-fill) 73%,var(--cp-card));
+  }
+  & .cp-heat-bars [data-day]:is(:hover,:focus-visible,[aria-current=date])::before {background:var(--hm-fill)}
+  & .cp-heat-bars [data-day][data-count="0"]::before {background:var(--hm-hover)}
+  &:not([data-chart="heat"]) .cp-heat-months {display:flex;justify-content:space-between}
+  &:not([data-chart="heat"]) .cp-heat-key {white-space:nowrap}
   &[data-range="30"] {
     --hm-columns:30;
     & .cp-heat-canvas {min-width:450px}
@@ -89,12 +113,16 @@ html[data-codex-prism-reading="strong"] #codex-prism-heatmap {
   #codex-prism-heatmap {--hm-size:7px;--hm-gap:2px;padding-block:10px 8px}
   #codex-prism-heatmap .cp-heat-chart {margin-top:6px}
   #codex-prism-heatmap .cp-heat-foot {margin-top:4px}
+  #codex-prism-heatmap .cp-heat-insights {margin-top:5px;padding-top:5px}
+  #codex-prism-heatmap .cp-heat-bars {height:48px}
 }
 @container (max-width:475px) {
   #codex-prism-heatmap .cp-heat-ranges {width:100%}
   #codex-prism-heatmap .cp-heat-ranges button {flex:1}
   #codex-prism-heatmap .cp-heat-key {display:none}
   #codex-prism-heatmap .cp-heat-head {justify-content:space-between}
+  #codex-prism-heatmap .cp-heat-averages {width:100%}
+  #codex-prism-heatmap .cp-heat-averages span {flex-direction:column;gap:0}
 }
 @container (max-width:290px) {
   #codex-prism-heatmap .cp-heat-head {gap:7px}
@@ -106,6 +134,9 @@ html[data-codex-prism-reading="strong"] #codex-prism-heatmap {
 }
 @media (forced-colors:active) {
   #codex-prism-heatmap [data-day] {border:1px solid GrayText}
-  #codex-prism-heatmap [data-day]:not([data-level="0"]) {background:Highlight}
+  #codex-prism-heatmap [data-day][data-level]:not([data-level="0"]) {background:Highlight}
   #codex-prism-heatmap [data-day]:focus-visible {outline:2px solid Highlight}
+  #codex-prism-heatmap .cp-heat-bars [data-day] {border:none}
+  #codex-prism-heatmap .cp-heat-bars [data-day]:not([data-count="0"])::before {background:Highlight;forced-color-adjust:none}
+  #codex-prism-heatmap .cp-heat-ranges button[aria-pressed=true] {outline:1px solid Highlight}
 }

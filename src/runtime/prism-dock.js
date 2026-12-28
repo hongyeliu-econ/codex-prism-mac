@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* macOS port · modified 2026-12-16 · GPL-3.0-only */
@@ -129,6 +130,7 @@ function mountPrismDock() {
   let open = false, activeTab = 'appearance', previous, titlebar;
   let importing = false, checkingHere = false, updateTimer;
   let toastTimer, busyTimer, confirmNode, confirmFocus, dragging, lastRender, lastWidth, positionId;
+  let tabMotion, editingPointer, deferredRender=false, renderFrame=0;
   const views = {appearance:appearanceView,wallpaper:wallpaperView,motion:motionView,mascot:mascotView,system:systemView};
   const opener = button('trigger','Prism Dock',null,mark());
   const trigger=movablePrismTrigger(host,opener,()=>setOpen(!open),toast);
@@ -199,17 +201,19 @@ function mountPrismDock() {
     // Codex keeps inactive pages before the live header in the workspace.
     const bars=[...doc.querySelectorAll(titlebarSel)];
     watchBars(bars);
+    let r;
     const bar=bars.find(node=>{
       if (inactiveSurface(node) || !node.checkVisibility({visibilityProperty:true,opacityProperty:true})) return false;
-      const r=node.getBoundingClientRect();
-      return r.width>0 && r.height>0 && r.bottom>0 && r.top<innerHeight && r.right>0 && r.left<innerWidth;
+      const rect=node.getBoundingClientRect();
+      if (!(rect.width>0 && rect.height>0 && rect.bottom>0 && rect.top<innerHeight && rect.right>0 && rect.left<innerWidth)) return false;
+      r=rect;
+      return true;
     });
     if (bar!==titlebar) {
       titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');
       titlebar?.removeAttribute('data-cp-fixed-title');
       titlebar=bar;
     }
-    const r=bar?.getBoundingClientRect();
     const safe=r && r.top>=0 && r.top<16 && r.height>0 && r.height<=80;
     const overlay=cap?.width>0 && cap.height>0;
     const headerStyle=getComputedStyle(bar || de);
@@ -221,14 +225,14 @@ function mountPrismDock() {
     trigger.layout(bar,!overlay && safe,{right:Math.max(0,Math.min(innerWidth-38,Math.round(right))),
       top:Math.round(top),height:Math.round(height)},overlay ? cap : null,left);
     host.style.setProperty('--dock-titlebar-inset',Math.round(top+height)+'px');
-    syncDockSpace();
+    syncDockSpace(r);
   }
   function schedulePosition() {
     if (!positionId && !disposed) positionId=requestAnimationFrame(syncPosition);
   }
   // Only the workspace row participates in a pinned split. Never apply
   // padding to the full-window menu root or cover the system caption buttons.
-  function syncDockSpace() {
+  function syncDockSpace(rect) {
     const max = innerWidth - 680;
     const split = open && config.keepOpen && max >= 380 && doc.querySelector('[data-app-shell-workspace-row]');
     const space = split ? Math.min(max,lastWidth || config.dockWidth) : 0;
@@ -238,7 +242,7 @@ function mountPrismDock() {
     styleVar('dock-space',space+'px');
     if (space) host.style.setProperty('--dock-width',space+'px');
     else host.style.removeProperty('--dock-width');
-    if (titlebar) setAttr(titlebar,'data-cp-fixed-title',space && titlebar.getBoundingClientRect().top >= 20 ? '1' : null);
+    if (titlebar) setAttr(titlebar,'data-cp-fixed-title',space && (rect || titlebar.getBoundingClientRect()).top >= 20 ? '1' : null);
   }
   function width(px) {
     const limit = dragging && de.dataset.codexPrismDocked ? Math.min(560,innerWidth-680) : 560;
@@ -262,6 +266,9 @@ function mountPrismDock() {
       panel.focus({preventScroll:true});
     } else {
       checkingHere=false;
+      stopTransition();
+      clearEdit();
+      if(typeof stopPetGallery==='function')stopPetGallery();
       dismiss();
       notice.hidden=true;
       if (restore) (previous?.isConnected ? previous : opener).focus({preventScroll:true});
@@ -329,7 +336,7 @@ function mountPrismDock() {
       text('当前版本无法通过界面热更新安装。热更新只能更换界面，无法替换启动器或后台程序。',
         'This release needs a full install. Live updates can only replace the interface, not the launcher or service.');
     const steps=el('ol','install-steps',
-      el('li','',text('在发布页下载并解压 Codex-Prism-R7-macOS-arm64.zip。','Download and unzip Codex-Prism-R7-macOS-arm64.zip from Releases.')),
+      el('li','',text('在发布页下载并解压 Codex-Prism-R8-macOS-arm64.zip。','Download and unzip Codex-Prism-R8-macOS-arm64.zip from Releases.')),
       el('li','',text('保存工作，按 ⌘Q 完全退出 ChatGPT / Codex。','Save your work and quit ChatGPT / Codex with ⌘Q.')),
       el('li','',text('用新版替换原来的 Codex Prism.app，再从它启动。','Replace the old Codex Prism.app and relaunch it.')));
     const link=el('a','chip primary',text('打开发布页','Open release page'));
@@ -362,26 +369,79 @@ function mountPrismDock() {
     patchConfig({hiddenTabs:[...list]});
     if (hidden) toast(tabInfo().find(t=>t[0]===id)[1]+text('页签已隐藏',' tab hidden'),text('撤销','Undo'),()=>{hide(id,false);show(id);});
   }
+  // One short transition on the scrollport, never on the glass behind it.
+  // WAAPI animations must also follow a mid-transition motion preference change.
+  function stopTransition() {
+    tabMotion?.cancel();
+    tabMotion=null;
+  }
+  // Replacing a native range mid-gesture loses capture. A font input also
+  // commits on pointerdown, before the next control receives its click.
+  function clearEdit() {
+    editingPointer=null;
+    deferredRender=false;
+    if (renderFrame) cancelAnimationFrame(renderFrame);
+    renderFrame=0;
+  }
+  listen(panel,'pointerdown',event=>{
+    if (event.isPrimary && event.button===0 && (event.target.matches?.('input[type="range"]:enabled') ||
+        shadow.activeElement?.matches('.font-input'))) editingPointer=event.pointerId;
+  },{capture:true,passive:true});
+  function flushEdit() {
+    if (deferredRender && !renderFrame) renderFrame=requestAnimationFrame(()=>{
+      renderFrame=0;
+      if (deferredRender) render(true);
+    });
+  }
+  function endEdit(event) {
+    if (editingPointer==null || (event.type!=='blur' && event.pointerId!==editingPointer)) return;
+    editingPointer=null;
+    flushEdit();
+  }
+  // A second window's refresh must not replace a font field in the middle
+  // of typing or IME composition. Commit or cancel the edit before repainting.
+  listen(panel,'focusout',event=>{
+    if(editingPointer==null && event.target.matches?.('input.tune-font'))flushEdit();
+  });
+  listen(win,'pointerup',endEdit,{capture:true,passive:true});
+  listen(win,'pointercancel',endEdit,{capture:true,passive:true});
+  listen(win,'blur',endEdit);
   function show(id) {
     if (!views[id] || config.hiddenTabs.includes(id) || confirmNode) return;
     if (id!=='system') checkingHere=false;
     const changed=activeTab!==id;
+    const refresh=changed || deferredRender;
+    const order=Object.keys(views);
+    const step=order.indexOf(id)>order.indexOf(activeTab) ? 1 : -1;
+    stopTransition();
+    clearEdit();
     activeTab=id;
-    render(true);
-    main.scrollTop=0;
+    if (refresh) render(true,true);
+    else main.scrollTop=0;
     rail.querySelector('.is-active')?.focus({preventScroll:true});
-    if (changed && moving()) main.animate([{opacity:.3,translate:'0 5px'},{opacity:1,translate:'0 0'}],
-      {duration:200,easing:'cubic-bezier(.2,.8,.25,1)'});
+    if (changed && moving() && open && !doc.hidden) {
+      const anim=tabMotion=main.animate([{opacity:.78,translate:'0 '+step*5+'px'},{opacity:1,translate:'0 0'}],
+        {duration:160,easing:'cubic-bezier(.2,.8,.25,1)'});
+      anim.onfinish=()=>{if(tabMotion===anim)tabMotion=null;};
+    }
   }
-  function render(force=false) {
+  function render(force=false,resetScroll=false) {
     if (!open || disposed) return;
+    if ((editingPointer!=null || (!resetScroll && shadow.activeElement?.matches('input.tune-font'))) &&
+        !config.hiddenTabs.includes(activeTab) && config.enabled) {
+      deferredRender=true;
+      return;
+    }
     if (config.hiddenTabs.includes(activeTab)) activeTab='system';
+    force=force || deferredRender;
+    clearEdit();
     const current=JSON.stringify([activeTab,config,mode(),preferences.reading,preferences.sideChat,preferences.continuousMotion,
+      activeTab==='appearance' || activeTab==='motion' ? tuning : null,
       preferences.hideNativeRing,preferences.portraitFit,preferences.threadDrift,heat?.prefs,de.lang,motion(),ui.busy,ui.filter]);
     if (!force && current===lastRender) return;
     lastRender=current;
-    const focus=shadow.activeElement?.dataset.focus;
-    const scroll=main.scrollTop;
+    const focus=!resetScroll && shadow.activeElement?.dataset.focus;
+    const scroll=resetScroll ? 0 : main.scrollTop;
     const tabs=tabInfo();
     panel.dataset.activeTab=activeTab;
     const keep=text('固定面板','Pin dock');
@@ -410,6 +470,7 @@ function mountPrismDock() {
       (id==='system'?bottom:top).append(b);
     }
     rail.replaceChildren(top,bottom);
+    if(typeof stopPetGallery==='function')stopPetGallery();
     const content=views[activeTab](ui);
     if (!config.enabled && activeTab!=='system') content.unshift(button('upload',text('已暂停 · 点击恢复','Paused · Enable Prism'),()=>patchConfig({enabled:true})));
     main.replaceChildren(...content);
@@ -417,17 +478,18 @@ function mountPrismDock() {
     if (focus && !confirmNode) restoreFocus(focus);
   }
   function apply(newPreviews=false) {
-    host.dataset.theme=mode();
-    host.dataset.lightPaper=config.lightPreset;
-    host.dataset.darkTone=config.darkPalette;
-    host.dataset.accent=config.accent;
+    setAttr(host,'data-theme',mode());
+    setAttr(host,'data-light-paper',config.lightPreset);
+    setAttr(host,'data-dark-tone',config.darkPalette);
+    setAttr(host,'data-accent',config.accent);
     setAttr(host,'data-tinted',colors.colors?'1':null);
     setAttr(host,'data-glass',config.performanceMode?'solid':config.liquidGlass && config.glassStrength>0?'1':null);
-    host.dataset.motion=motion();
-    handle.setAttribute('aria-label',text('面板宽度','Resize dock'));
-    rail.setAttribute('aria-label',text('设置分类','Settings tabs'));
+    if (!moving()) stopTransition();
+    setAttr(host,'data-motion',motion());
+    setAttr(handle,'aria-label',text('面板宽度','Resize dock'));
+    setAttr(rail,'aria-label',text('设置分类','Settings tabs'));
     const hint=text('拖动移位，方向键微调，Home 复位','Drag to move, arrow keys to adjust, Home to reset');
-    opener.title='Prism Dock   ·   ⌥ ⇧ P   ·   '+hint;
+    setAttr(opener,'title','Prism Dock   ·   ⌥ ⇧ P   ·   '+hint);
     setAttr(opener,'aria-description',hint);
     setAttr(opener,'aria-expanded',open);
     if (!dragging) width(config.dockWidth);
@@ -479,6 +541,8 @@ function mountPrismDock() {
     }
     if (!open || !inside || ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (ev.key==='Escape') {
+      const input=ev.composedPath()[0];
+      if (!confirmNode && input?.matches?.('input.tune-font') && input.value!==tuning.blockFont) return;
       ev.preventDefault();ev.stopPropagation();
       if (confirmNode) dismiss(true); else setOpen(false);
     } else if (!confirmNode && /^[1-5]$/.test(ev.key) && !ev.composedPath()[0]?.matches?.('input:not([type="range"]),textarea,[contenteditable]')) {
@@ -510,6 +574,9 @@ function mountPrismDock() {
     },
     destroy() {
       trigger.cancel();
+      stopTransition();
+      clearEdit();
+      if(typeof stopPetGallery==='function')stopPetGallery();
       clearTimeout(updateTimer); clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
       visibility.disconnect(); watchedBars.clear();
       observer.disconnect(); titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');

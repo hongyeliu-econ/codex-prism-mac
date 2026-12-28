@@ -1,3 +1,4 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only
@@ -21,14 +22,21 @@ const dock = ['optics/dock-tokens.css', 'optics/dock-layout.css', 'dock.css'];
 export const UI_PARTS = Object.freeze([...scripts,...styles,...dock]);
 // R6 receivers check every signed entry name. An already-running R6 also
 // rereads the same files from disk. Pack both forms with identical contents.
-// The separate calendar files live in the source checkout only.
-const separate = fs.existsSync(new URL('usage-calendar.js',import.meta.url));
-if(separate!==fs.existsSync(new URL('usage-calendar.css',import.meta.url)))throw Error('Missing calendar source');
-const extensions = separate ? Object.freeze({
-  'composer-controls.js': 'usage-calendar.js',
-  'composer-controls.css': 'usage-calendar.css',
-}) : {};
-export const UI_SOURCE_FILES = Object.freeze([...UI_PARTS, ...Object.values(extensions)]);
+// The checkout stores feature modules separately. An installed app has
+// exactly the 30 combined files expected by a running R6 or R7 receiver.
+const modules = {
+  'composer-controls.js': ['usage-calendar.js','quota.js'],
+  'composer-controls.css': ['usage-calendar.css'],
+  'dock-views.js': ['view-tuning.js','pet-gallery.js'],
+  'dock.css': ['dock-tuning.css','pet-gallery.css','quota.css'],
+  'theme-styles.css': ['typography.css','surface-polish.css'],
+};
+const extra = Object.values(modules).flat();
+const present = extra.filter(name=>fs.existsSync(new URL(name,import.meta.url)));
+if (present.length && present.length!==extra.length)
+  throw Error('Missing renderer module: '+extra.filter(name=>!present.includes(name)).join(', '));
+const separate = present.length>0;
+export const UI_SOURCE_FILES = Object.freeze([...UI_PARTS,...present]);
 export const BASE_VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json',import.meta.url),'utf8')).version;
 export const UPDATE_ACCESS = crypto.randomBytes(24).toString('hex');
 export const UI_INSTANCE=crypto.createHash('sha256').update(UPDATE_ACCESS).digest('hex').slice(0,16);
@@ -47,13 +55,18 @@ function readPart(name) {
 }
 
 function bundledPart(name) {
-  const extra = extensions[name];
-  const source=extra ? readPart(name)+(name.endsWith('.js')?'\n;\n':'\n')+readPart(extra) : readPart(name);
+  const files = separate && modules[name];
+  const source=files ? [name,...files].map(readPart).join(name.endsWith('.js')?'\n;\n':'\n') : readPart(name);
   // The publisher and the launcher must both reject truncated checkouts.
   // A real R6 rollback has no reference to the calendar in runtime-entry.
   if((name==='composer-controls.js' && (!source.includes('function mountTokenCalendar(') || !source.includes('function calendarSettings(')) ||
       name==='composer-controls.css' && !source.includes('#codex-prism-heatmap')) &&
       readPart('runtime-entry.js').includes('mountTokenCalendar'))throw Error('Incomplete calendar sources');
+  if (name==='dock-views.js' && readPart('runtime-entry.js').includes('createViewTuning(') &&
+      (!source.includes('function createViewTuning(') || !source.includes('function petGallery(')))
+    throw Error('Incomplete Dock sources');
+  if (name==='composer-controls.js' && readPart('runtime-entry.js').includes('createViewTuning(') &&
+      !source.includes('function mountQuotaPace('))throw Error('Incomplete quota sources');
   return source;
 }
 

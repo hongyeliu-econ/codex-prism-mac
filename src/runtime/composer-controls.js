@@ -1,3 +1,5 @@
+/* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
+ * Text node reuse adapted from stone1524 and XiGuaOhh, codex-prism #24. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
@@ -19,6 +21,15 @@ let sideUsageSerial=0, sideUsageHistory=new WeakMap();
 // Keep track of the real nodes, not attributes that cloneNode also copies.
 // Restrict cleanup to host replacements, opt-outs and teardown.
 const mountedUsage=new WeakSet();
+// A changed digit should not trigger a child-list change and a new lookup
+// of the composer, its task or its attachments. Also used by the calendar.
+function usageText(field,value){
+  if(!field)return;
+  const node=field.firstChild;
+  if(node?.nodeType===3 && !node.nextSibling){
+    if(node.data!==value)node.data=value;
+  }else if(node || value)field.textContent=value;
+}
 function clearUsageClones(root){
   const markers='.cp-usage,.cp-cache-details,[data-cp-context],[data-cp-context-source],[data-cp-context-panel]';
   function clean(node){
@@ -117,9 +128,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   function clearReading(){
     closeDetails();
     sample=displayed=null;
-    for(const field of Object.values(fields||{})){
-      if(field.textContent!=='—')field.textContent='—';
-    }
+    for(const field of Object.values(fields||{}))usageText(field,'—');
     if(fields?.context){
       fields.context.parentElement.removeAttribute('data-cp-estimated');
       fields.context.parentElement.removeAttribute('aria-label');
@@ -268,8 +277,8 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     if(!details)return;
     for(const [scope,row] of Object.entries(details.rows)){
       const data=displayed?.[scope];
-      row.value.textContent=format(data?.rate);
-      row.tokens.textContent=data ? data.cached.toLocaleString('en-US')+' / '+data.input.toLocaleString('en-US') : '— / —';
+      usageText(row.value,format(data?.rate));
+      usageText(row.tokens,data ? data.cached.toLocaleString('en-US')+' / '+data.input.toLocaleString('en-US') : '— / —');
       row.fill.style.width=(data?.rate??0)+'%';
       setAttr(row.item,'data-current',config.cacheScope===scope?'true':null);
     }
@@ -530,13 +539,10 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     if(!bar?.isConnected){unmount();build();}
     if(renderMeter!==meter || estimated)endRelay();
     renderMeter=meter;
-    const put=(field,value)=>{
-      if(field && field.textContent!==value)field.textContent=value;
-    };
-    put(fields.context,format(percent));
-    put(fields.cache,format(displayed?.[config.cacheScope]?.rate));
+    usageText(fields.context,format(percent));
+    usageText(fields.cache,format(displayed?.[config.cacheScope]?.rate));
     const rate=displayed?.speed;
-    put(fields.speed,rate==null?'—':rate<0.1?'<0.1':rate.toFixed(rate<100?1:0));
+    usageText(fields.speed,rate==null?'—':rate<0.1?'<0.1':rate.toFixed(rate<100?1:0));
     setAttr(bar,'data-cp-band',band);
     if(fields.context){
       const chip=fields.context.parentElement;
@@ -825,7 +831,10 @@ function mountComposerControls(onPicker,sideRoot=null) {
     resize.observe(box);
     win.addEventListener('resize',schedule,{passive:true});
     box.addEventListener('focusin',focus);
-    update();
+    // The capsule can already have scheduled its first measurement. Coalesce
+    // that work, but always mount an incoming composer during an active scroll.
+    if(config.performanceMode && !held)schedule();
+    else {if(frame)cancelAnimationFrame(frame);update();}
   }
   return {apply,scrollHold,destroy:release,turnChanged:usageBar.invalidate,checkView:usageBar.checkView};
 }
