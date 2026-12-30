@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* macOS port · modified 2026-12-16 · GPL-3.0-only */
 /**
@@ -59,6 +60,71 @@ export function assertNoSymlink(targetPath) {
   return resolved;
 }
 
+// Darwin's <sys/fcntl.h> flags are not exposed by Node. O_NOFOLLOW_ANY
+// checks the whole path during open(2) and cannot combine with O_NOFOLLOW.
+const macOS=process.platform==='darwin';
+const noFollow=macOS ? 0x20000000 : fs.constants.O_NOFOLLOW;
+const openFlags=noFollow | fs.constants.O_NONBLOCK;
+const settingsLimit=1024*1024;
+export function localFile(st) {
+  return st?.isFile() && st.nlink===1 && (!process.getuid || st.uid===process.getuid());
+}
+// Never use a path a second time to read or append after checking metadata.
+// Nonblocking open also lets an unexpected pipe fail the file check promptly.
+export function openLocalFile(file,flags=fs.constants.O_RDONLY) {
+  if(!macOS)assertNoSymlink(file);
+  const fd=fs.openSync(file,flags|openFlags,0o600);
+  try {
+    const st=fs.fstatSync(fd);
+    if(!localFile(st))throw Error('Expected a private regular file');
+    return {fd,st};
+  } catch(err) {
+    fs.closeSync(fd);
+    throw err;
+  }
+}
+function readSlice(fd,start,length) {
+  const bytes=Buffer.allocUnsafe(length);
+  for(let filled=0;filled<length;){
+    const n=fs.readSync(fd,bytes,filled,length-filled,start+filled);
+    if(!n)throw Error('Incomplete local file');
+    filled+=n;
+  }
+  return bytes;
+}
+export function readLocalFile(file,limit) {
+  if(!Number.isSafeInteger(limit) || limit<0)throw Error('Invalid local file limit');
+  const {fd,st}=openLocalFile(file);
+  try {
+    if(st.size>limit)throw Error('Local file exceeds size limit');
+    const bytes=readSlice(fd,0,st.size);
+    const end=fs.fstatSync(fd);
+    if(end.size!==st.size || end.mtimeMs!==st.mtimeMs)throw Error('Local file changed during read');
+    return bytes;
+  } finally {fs.closeSync(fd);}
+}
+
+// The kernel drops O_EXLOCK on exit, including a crash or startup timeout.
+// Keep the empty file: unlinking an active lock could let a second launch in.
+export function reserveLaunch(homeDir=os.homedir()) {
+  if(!macOS)return ()=>{};
+  const lock=path.join(ensureDataDirs(homeDir).root,'launch.lock');
+  const exclusive=0x00000020; // Darwin O_EXLOCK
+  let active=true,fd;
+  try {
+    ({fd}=openLocalFile(lock,fs.constants.O_CREAT|fs.constants.O_RDWR|exclusive));
+  } catch(err) {
+    if(err.code==='EAGAIN' || err.code==='EWOULDBLOCK')
+      throw Error('Codex Prism 正在启动，请稍候。');
+    throw err;
+  }
+  return ()=>{
+    if(!active)return;
+    active=false;
+    fs.closeSync(fd);
+  };
+}
+
 export function atomicWriteFileSync(filePath, content, encoding = 'utf8') {
   const resolved = assertNoSymlink(filePath);
   const dir = path.dirname(resolved);
@@ -68,12 +134,11 @@ export function atomicWriteFileSync(filePath, content, encoding = 'utf8') {
     dir,
     `.${path.basename(resolved)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
   );
+  // Clean up only a temporary file this call actually created.
+  const fd=fs.openSync(tmp,fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_WRONLY|openFlags,0o600);
   try {
-    if (Buffer.isBuffer(content)) {
-      fs.writeFileSync(tmp, content, { mode: 0o600, flag: 'wx' });
-    } else {
-      fs.writeFileSync(tmp, String(content), { encoding, mode: 0o600, flag: 'wx' });
-    }
+    try { fs.writeFileSync(fd,Buffer.isBuffer(content)?content:String(content),{encoding}); }
+    finally {fs.closeSync(fd);}
     fs.renameSync(tmp, resolved);
   } catch (err) {
     try {
@@ -93,20 +158,21 @@ export function ensureDataDirs(homeDir = os.homedir()) {
 }
 
 export function readConfig(homeDir = os.homedir(), {forEdit=false} = {}) {
-  const p = ensureDataDirs(homeDir);
-  if (!fs.existsSync(p.configFile)) {
-    const def = normalizeConfig({language:'zh-CN',themeMode:'dark',darkPalette:'warm',accent:'amber',intensity:81,glassStrength:58,ripple:'home'});
-    atomicWriteFileSync(p.configFile, `${JSON.stringify(def, null, 2)}\n`);
-    return def;
-  }
+  // The idle poll is read-only when a config exists. The open already
+  // checks its entire path. Create directories only when a write is needed.
+  const p = getPaths(homeDir);
   let bytes;
   try {
-    assertNoSymlink(p.configFile);
-    bytes = fs.readFileSync(p.configFile);
+    bytes = readLocalFile(p.configFile,settingsLimit);
     const parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Invalid Prism settings');
     return normalizeConfig(parsed);
   } catch (err) {
+    // Only a genuinely missing file is a first launch. In particular,
+    // permission errors and failed reads must not replace existing settings.
+    if(err.code==='ENOENT' && !fs.lstatSync(p.configFile,{throwIfNoEntry:false})){
+      return writeConfig({language:'zh-CN',themeMode:'dark',darkPalette:'warm',accent:'amber',intensity:81,glassStrength:58,ripple:'home'},homeDir);
+    }
     // Polls leave damaged files alone. Preserve the original bytes before
     // an explicit edit, and refuse to overwrite an unreadable file.
     if (forEdit) {
@@ -213,9 +279,9 @@ export function readPreviews(wallpaper, homeDir = os.homedir()) {
     if (!/^active-wallpaper-[a-f0-9]+\.[a-z0-9]+$/.test(file)) continue;
     try {
       const full = resolveWallpaperFilePath(file + '.preview', homeDir);
-      const st = full && fs.statSync(full,{throwIfNoEntry:false});
-      if (st?.isFile() && st.size > 0 && st.size <= 18000) {
-        result[file] = 'data:image/jpeg;base64,' + fs.readFileSync(full).toString('base64');
+      const preview=full && readLocalFile(full,18000);
+      if (preview?.length) {
+        result[file] = 'data:image/jpeg;base64,' + preview.toString('base64');
       }
     } catch { /* Optional thumbnails must not block the entire dock. */ }
   }
@@ -237,8 +303,10 @@ export function clearWallpaper(homeDir = os.homedir(), file) {
   // A migrated backup or a user-managed file is never removed from disk.
   if (/^active-wallpaper-[0-9a-f]+\.(png|jpg|webp|gif|avif|mp4|webm)$/.test(target)) {
     for (const name of [target, target + '.preview']) {
-      const full = resolveWallpaperFilePath(name, homeDir);
-      if (full && fs.existsSync(full)) fs.unlinkSync(full);
+      try {
+        const full = resolveWallpaperFilePath(name, homeDir);
+        if (full && localFile(fs.lstatSync(full,{throwIfNoEntry:false}))) fs.unlinkSync(full);
+      } catch { appendLog('Skipped cleanup of unavailable wallpaper',homeDir); }
     }
   }
   return next;
@@ -259,9 +327,7 @@ export function writeRuntimeState(state, homeDir = os.homedir()) {
 export function readRuntimeState(homeDir = os.homedir()) {
   const p = getPaths(homeDir);
   try {
-    if (!fs.existsSync(p.stateFile)) return null;
-    assertNoSymlink(p.stateFile);
-    return JSON.parse(fs.readFileSync(p.stateFile, 'utf8'));
+    return JSON.parse(readLocalFile(p.stateFile,settingsLimit).toString('utf8'));
   } catch {
     return null;
   }
@@ -270,18 +336,15 @@ export function readRuntimeState(homeDir = os.homedir()) {
 export function appendLog(line, homeDir = os.homedir()) {
   try {
     const p = ensureDataDirs(homeDir);
-    const log = assertNoSymlink(p.logFile);
-    const size = fs.existsSync(log) ? fs.statSync(log).size : 0;
-    if (size > 512 * 1024) {
-      const tail = Buffer.alloc(128 * 1024);
-      const fd = fs.openSync(log, 'r');
-      let count;
-      try { count = fs.readSync(fd, tail, 0, tail.length, size - tail.length); }
-      finally { fs.closeSync(fd); }
-      const firstLineBreak = tail.subarray(0, count).indexOf(10);
-      atomicWriteFileSync(log, tail.subarray(firstLineBreak + 1, count));
-    }
     const sanitized = String(line || '').replaceAll(path.resolve(homeDir), '<USER_HOME>').replaceAll(os.homedir(), '<USER_HOME>');
-    fs.appendFileSync(log, `[${new Date().toISOString()}] ${sanitized}\n`, {encoding:'utf8', mode:0o600});
+    const entry=Buffer.from('['+new Date().toISOString()+'] '+sanitized.slice(0,4096)+'\n');
+    const {fd,st}=openLocalFile(p.logFile,fs.constants.O_CREAT|fs.constants.O_APPEND|fs.constants.O_RDWR);
+    try {
+      if (st.size > 512 * 1024) {
+        const n=128*1024;
+        const tail=readSlice(fd,st.size-n,n);
+        atomicWriteFileSync(p.logFile,Buffer.concat([tail.subarray(tail.indexOf(10)+1),entry]));
+      } else fs.writeFileSync(fd,entry);
+    } finally {fs.closeSync(fd);}
   } catch {}
 }

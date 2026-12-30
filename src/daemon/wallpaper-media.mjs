@@ -1,12 +1,13 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Files are selected by the normalized config, never by an arbitrary path. */
 import fs from 'node:fs';
-import { resolveWallpaperFilePath } from '../config/store.mjs';
+import { resolveWallpaperFilePath,localFile,openLocalFile } from '../config/store.mjs';
 import { SPECTRUM, readSpectrumAsset, spectrumVideo, spectrumReading } from '../config/spectrum.mjs';
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from '../config/schema.mjs';
 
 const CHUNK_BYTES = 150_000;
-const usableImport = (st,wp) => st?.isFile() && st.size > 0 &&
+const usableImport = (st,wp) => localFile(st) && st.size > 0 &&
   st.size <= (wp.kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
 
 // The dual-track player can switch back to full rate without another
@@ -20,7 +21,7 @@ export function activeMediaKey(cfg, homeDir) {
   if (wp.file === SPECTRUM.file) return SPECTRUM.file + (cfg.smartVideo ? '' : ':single');
   try {
     const full = resolveWallpaperFilePath(wp.file, homeDir);
-    const st = full && fs.statSync(full,{throwIfNoEntry:false});
+    const st = full && fs.lstatSync(full,{throwIfNoEntry:false});
     if (!usableImport(st,wp)) return '';
     fs.accessSync(full,fs.constants.R_OK);
     return wp.file + ':' + st.size + ':' + Math.trunc(st.mtimeMs);
@@ -57,8 +58,9 @@ function* importChunks(wp,homeDir) {
   try {
     const path=resolveWallpaperFilePath(wp.file,homeDir);
     if (!path) throw Error();
-    fd=fs.openSync(path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
-    const st=fs.fstatSync(fd);
+    const opened=openLocalFile(path);
+    fd=opened.fd;
+    const st=opened.st;
     if (!usableImport(st,wp)) throw Error();
     const buffer=Buffer.allocUnsafe(Math.min(st.size,CHUNK_BYTES));
     for(let offset=0;offset<st.size;) {

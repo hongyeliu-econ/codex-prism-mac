@@ -1,3 +1,5 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
+ * Fork isolation and question layout inspired by jjj-n, Codex Prism #26 and #25. */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
  * Text node reuse adapted from stone1524 and XiGuaOhh, codex-prism #24. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -164,7 +166,8 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     const side=sideRoot?sideOwner(tab):null;
     if(side && !node && nodes.length)side.masked=true;
     const host=side?.host || row?.dataset.appActionSidebarThreadHostId || thread.slice(0,thread.lastIndexOf(':'));
-    return view={page,node,key,row,thread,host,uuid:taskUUID(key),tab,side};
+    const stable=!!thread && taskUUID(thread.slice(thread.lastIndexOf(':')+1));
+    return view={page,node,key,row,thread,host,stable,uuid:taskUUID(key),tab,side};
   }
   function accepts(v,thread,turn,host){
     if(!v || (v.host && v.host!==host))return false;
@@ -176,8 +179,9 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
       if(!v.uuid)return !v.side.masked && !!same && host===(v.host||'local');
       if(!v.side.work && !same)return false;
     }else if(!v.key)return v.thread===thread;
-    // A visible UUID can precede the sidebar selection. Once bound, a
-    // conflicting report cannot take ownership of the very same turn.
+    // A fork can reuse its parent's turn UUID and DOM node. A stable
+    // selection owns the reading, even before its first report arrives.
+    if(v.stable)return v.thread===thread;
     if(!v.uuid){
       if(v.thread)return v.thread===thread;
       // A detached short key can supply a first sample. Subsequent reports
@@ -185,6 +189,9 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
       return !sample || sample.node!==v.node || sample.turn!==turn ||
         (sample.thread===thread && sample.host===host);
     }
+    // A short sidebar ID can lag the transcript. Honor a previously
+    // matched row, otherwise keep the first binding until the row catches up.
+    if(v.thread && v.thread!==thread && retained(v))return false;
     return !sample || sample.tab!==v.tab || sample.node!==v.node || sample.turn!==turn || sample.thread===thread ||
       (v.host===host && sample.host!==host);
   }
@@ -199,7 +206,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     let found=null;
     for(const data of history.values()){
       if(!matches(data))continue;
-      if(found)return null;
+      if(found || data.awaitingRow)return null;
       found=data;
     }
     return found;
@@ -212,7 +219,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     }
     if(!sample && !history.size)return displayed=null;
     const v=view||locate();
-    if(sample && (sample.page!==v?.page || sample.node!==v?.node || sample.tab!==v.tab ||
+    if(sample && (sample.page!==v?.page || sample.node!==v?.node || sample.tab!==v.tab || (sample.row && !v.row) ||
         (!v.uuid && sample.row!==v.row) || !accepts(v,sample.thread,sample.turn,sample.host)))sample=null;
     const next=sample || retained(v);
     if(displayed && displayed.thread!==next?.thread)closeDetails();
@@ -358,7 +365,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
         if(deferred.length===64)deferred.shift();
         deferred.push(data);
         schedule();
-      }else if(acceptReport(data))schedule();
+      }else if(acceptReport(data) && !answering)schedule();
     });
   }
   function acceptReport({host,thread,key,tab,started,at,session,request,total,context,received}){
@@ -391,9 +398,13 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     if(view && ((!sideRoot && !view.row && !view.uuid && (!view.key || sample?.thread!==thread) && selectedTaskRow(box)) ||
        (view.node && !validTurn(view.node))))invalidate();
     const v=view||locate();
-    if(!accepts(v,thread,key,host))return;
+    const visible=accepts(v,thread,key,host);
+    // A report can precede the sidebar update. Keep a same-host, same-turn
+    // snapshot under its own ID only, never the active clock or a newer turn.
+    if(!visible && !(v?.uuid && v.thread && v.host===host && v.thread!==thread && v.key===key &&
+       (!saved || saved.turn===key || saved.nextTurn===key)))return;
     if(!v.uuid)context=null;
-    const prev=sample?.turn===key && sample.thread===thread && sample.tab===tab && sample.page===v.page &&
+    const prev=visible && sample?.turn===key && sample.thread===thread && sample.tab===tab && sample.page===v.page &&
       sample.node===v.node && (v.uuid || sample.row===v.row) ? sample : null;
     let speed=null;
     if(config.outputTps && count(total) && count(prev?.total)){
@@ -407,6 +418,11 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     const data={thread,host,tab,turn:key,session:session??prior?.session??null,
       request:request??prior?.request??null,context:context??prior?.context??null,speed:speed??prior?.speed??null};
     if(saved?.turn===key && saved.tab===tab && saved.nextTurn && saved.nextTurn!==key)data.nextTurn=saved.nextTurn;
+    if(!visible){
+      data.awaitingRow=true;
+      remember(data);
+      return;
+    }
     if(v.uuid || (!taskUUID(saved?.turn) && v.thread && (session?.rate!=null || request?.rate!=null || speed!=null)))
       remember(data);
     sample={...data,page:v.page,node:v.node,row:v.row,total:config.outputTps?total:null,at};
@@ -425,6 +441,30 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     }
     bar=fields=renderMeter=null;
   }
+  // Question mode lives on the host's composer anchor. Watch just this
+  // attribute along its ancestor path. A question in another pane is local
+  // to that pane. Keep consuming reports without measuring a hidden strip.
+  const questions=new MutationObserver(checkQuestion);
+  let answering=false, anchorParent;
+  function checkQuestion(){
+    const owner=box?.closest('[data-question-open]:not([data-question-open="false"])');
+    const next=!!owner && (!sideRoot || sideRoot.contains(owner));
+    if(next===answering)return;
+    answering=next;
+    if(answering)unmount();
+    else schedule();
+  }
+  function watchQuestion(){
+    questions.disconnect();
+    anchorParent=box?.parentElement;
+    if(!listener || !box){answering=false;return;}
+    const scope=currentPage();
+    for(let n=box;n;n=n.parentElement){
+      questions.observe(n,{attributeFilter:['data-question-open']});
+      if(n===scope)break;
+    }
+    checkQuestion();
+  }
   function visibility(){
     if(doc.hidden)reset();
     else schedule();
@@ -432,7 +472,8 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   function release(){
     if(listener)win.removeEventListener('message',onUsage);
     doc.removeEventListener('visibilitychange',visibility);
-    listener=false;
+    listener=answering=false;
+    questions.disconnect();anchorParent=null;
     if(disposed || !config.enabled){
       history.clear();
       if(!sideRoot)sideUsageHistory=new WeakMap();
@@ -442,6 +483,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   function apply(next){
     const options=[preferences.hideNativeRing,config.contextCapsule,config.cacheHitRate,config.cacheScope,config.outputTps,config.language,de.lang].join('/');
     if(box===next && flags===options && revisions===usageOff){
+      if(listener && anchorParent!==box?.parentElement)watchQuestion();
       if(view && view.page!==currentPage())invalidate();
       else checkView();
       return;
@@ -480,6 +522,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
         reset();
       }
     }
+    watchQuestion();
     schedule();
   }
   // A hidden ring keeps its native geometry, but has no invisible hit target.
@@ -532,7 +575,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     size.observe(bar);
   }
   function render(meter,model,percent,band,estimated){
-    if(!box || !(config.contextCapsule || config.cacheHitRate || config.outputTps))return;
+    if(!box || answering || !(config.contextCapsule || config.cacheHitRate || config.outputTps))return;
     if(!sideRoot && !meter && ((!model && !displayed) || !box.closest('[data-composer-placement="thread"],[data-thread-scroll-footer],[data-thread-find-composer]'))){
       unmount();return;
     }

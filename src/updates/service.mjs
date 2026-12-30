@@ -1,8 +1,9 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Two generations, one atomic commit. */
 import fs from 'node:fs';
 import path from 'node:path';
-import {assertNoSymlink,atomicWriteFileSync,getPaths} from '../config/store.mjs';
+import {assertNoSymlink,atomicWriteFileSync,getPaths,readLocalFile} from '../config/store.mjs';
 import {BASE_VERSION,compileRuntimeBundle} from '../runtime/bundle-compiler.mjs';
 import {compare,LIMIT,verifyPackage} from './release.mjs';
 import {ACTIVE_PROJECT} from './channel.mjs';
@@ -44,9 +45,8 @@ export function createUpdater({homeDir,notify=()=>{},request=fetch,verify=verify
   // or even their syntax across launches without checking the signature again.
   try {
     assertNoSymlink(file);
-    if(fs.existsSync(file)){
-      if(fs.statSync(file).size>4*LIMIT+2048) throw Error('limit');
-      const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(fs.lstatSync(file,{throwIfNoEntry:false})){
+      const saved=JSON.parse(readLocalFile(file,4*LIMIT+2048).toString('utf8'));
       if(saved.base===BASE_VERSION && saved.active){
         active=slot(saved.active);
         canRollback=saved.canRollback===true;

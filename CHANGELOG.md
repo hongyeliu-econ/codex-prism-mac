@@ -1,4 +1,16 @@
-# Codex Prism for macOS · R8
+# Codex Prism for macOS · R9
+
+## v0.3.12 · R9 · 2026-12-30
+
+本机构建。启动器和后台有改动，需安装完整应用。保留 R8 现有设置和动效速度。
+
+- 修复分叉和父对话共用历史时的用量归属。回答问题期间收起对应输入框的统计条。符合连续条件时保留缺档额度的原始时间，标为「上次读数」。客户端报告受限时暂停预测。
+- 启用本地记录后，首页可按模型展开推理档位，显示 Token、时段占比、平均 TPS 和缓存命中率。依据通知估算，旧数据和不确定的增量保留在「未归类」。
+- 区分深浅主题下的推理档位颜色。统一工具页和插件栏的底色，修复图片预览退出和加载失败时残留的界面。
+- 输入框边缘与高光共用一次绘制调度，减少纯滚动、侧栏切换和任务空闲时的整页查询。保留 Side Chat 独立流光和主对话桌宠。
+- 串行检查重复启动，收紧个人配置、日志、壁纸和界面缓存的读写检查。调试管道中断时释放会话和传输缓冲区。
+
+Local build. Use the full application to install the launcher and service changes. R9 separates fork usage, hides indicators during questions, labels carried quota readings, and adds optional model and effort estimates. It improves effort colors, preview cleanup and tool surfaces. Pointer highlights share a callback and long chats skip redundant scans. Startup, private file handling and pipe disconnects have tighter safeguards.
 
 ## v0.3.11 · R8 · 2026-12-28
 

@@ -1,10 +1,10 @@
-# Codex Prism R8 for macOS
+# Codex Prism R9 for macOS
 
 [简体中文](README.md) · **English** · [Releases](https://github.com/hongyeliu-econ/codex-prism-mac/releases) · [Changelog](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
 
-**R8 (v0.3.11) is a local build of this independent fork, modified on 2026-12-28.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+**R9 (v0.3.12) is a local build of this independent fork, modified on 2026-12-30.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
 
 ![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r7-dark.png)
 
@@ -12,16 +12,18 @@ Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, a
 
 You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
 
-1. Review the permissions below. Build R8 from this checkout or verify the supplied `Codex-Prism-R8-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
+1. Review the permissions below. Build R9 from this checkout or verify the supplied `Codex-Prism-R9-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
 2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
 3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
 4. To return to the original interface, quit the client and reopen it from its official icon.
 
 The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it, review the source and build locally. To run the source directly, keep all files together, start a terminal in the directory containing `launch.mjs` and run `node launch.mjs`. No npm installation is needed at runtime.
 
-## Using R8
+## Using R9
 
-R8 reuses the active companion stage when switching cached conversations. It updates the timer and usage text in place, skips repeat work for unchanged task labels, and stops tracking inactive glass highlights. The original light and dark themes, animation speeds and default typography are preserved.
+Opt in under **Look → Usage heatmap**. Select **Models** on the new chat page, then expand a model to see its reasoning levels. Prism estimates these groups from local events. Older totals and ambiguous readings appear under Unclassified. Forks keep their own usage indicators. A composer temporarily hides its indicators during a question.
+
+The rim and glint share one frame callback. Scrolling through a long chat needs fewer page scans. The existing themes, companion, wallpaper and animation timing are preserved. Use the full R9 app to install the launcher and background service changes.
 
 | Goal | Setting |
 | --- | --- |
@@ -31,7 +33,7 @@ R8 reuses the active companion stage when switching cached conversations. It upd
 | Adjust reading size | **Look → Chat typography** has separate controls for messages and code blocks. Preview the change and release the slider to apply it. |
 | Tune the composer glow | **Motion → Composer lighting** adjusts strength, range and brightness for both composers. Standard keeps the original settings. |
 | Browse the companions | **Pets → Pet gallery** previews actions without changing your team or XP. |
-| Review activity | **Look → Usage heatmap** starts off. Enable it to view daily or weekly trends, speed and cache hits on the new chat page. Codex limits appear in the same settings card when reported by the client. |
+| Review activity | **Look → Usage heatmap** starts off. Enable it to view daily, weekly or model totals, speed and cache hits on the new chat page. Codex limits appear in the same settings card when reported by the client. |
 | Keep portrait images and videos in view | In the wallpaper panel, turn on **Fit portrait wallpapers**. The palette fills the margins. |
 | Move the Dock button | Drag it, press Esc to cancel, or focus it and use the arrow keys. Hold Shift for ten-pixel steps. Reset in **System → Button position**. |
 | Keep the scene moving while typing | Turn continuous motion on or off under **Motion**. It starts on. Turning it off restores the individual pause preferences and can save power. |
@@ -41,7 +43,7 @@ R8 reuses the active companion stage when switching cached conversations. It upd
 
 ![Independent usage bars in the main and side conversations](docs/images/r7-side-dark.png)
 
-R8 retains the R7 improvements to caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
+R9 retains the R7 improvements to caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
 
 ## Permissions, storage and updates
 
@@ -54,9 +56,11 @@ R8 retains the R7 improvements to caret placement at different zoom levels and d
 
 [Daily usage](docs/images/r7-home-light.png) starts with new reports after opt-in. The first opt-in also shows the home card. Hide the card and pause collection separately. Pause and clear history before uninstalling if you wish to remove it. The client stores preferences and numeric daily totals locally. Accounts using the same storage area may share totals. It trims older entries to 365 days when the data is in use. It does not backfill past conversations. Unconfirmed requests may be missed, and restarting or resuming may count a session twice. Use the provider’s billing records for charges.
 
-Daily and weekly views use the same 7, 30 or 365 day range. Weeks start on Monday and are clipped to that range. Speed divides observed output by sampled time including waits. Cache hit rate uses input tokens with known cache counts. Older R7 totals remain usable. Missing samples show a dash.
+Daily, weekly and model views use the same 7, 30 or 365 day range. Weeks start on Monday and are clipped to that range. Speed divides observed output by sampled time including waits. Cache hit rate uses input tokens with known cache counts. Older R7 totals remain usable. Missing samples show a dash.
 
-Limit readings come from local Codex notifications in this window. They stay in memory and expire after 30 minutes without fresh data or when the period resets. Estimates require three samples spanning at least five minutes and two increases totaling at least two percentage points. Pausing collection or clearing history drops these samples. Prism makes no additional account requests.
+Model history stores numeric catalog entries and daily aggregates only. Each day supports 32 model and effort combinations. Shares use the total for the selected period. Unidentified models, private aliases and additional combinations contribute to Unclassified. Clear history to remove this breakdown along with daily totals.
+
+If a matching update covers only one limit, a missing period can retain its original timestamp and expiry. A “Last read” label marks that period. A reported spending restriction suspends estimates. Limit readings come from local Codex notifications in this window. They stay in memory and expire after 30 minutes without fresh data or when the period resets. Estimates require three samples spanning at least five minutes and two increases totaling at least two percentage points. Pausing collection or clearing history drops these samples. Prism makes no additional account requests.
 
 ## Build and test
 
@@ -67,7 +71,7 @@ npm test
 npm run build
 ```
 
-The archive is written to `outputs/Codex-Prism-R8-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
+The archive is written to `outputs/Codex-Prism-R9-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
 
 ```sh
 npm install --no-save --package-lock=false --ignore-scripts playwright-core

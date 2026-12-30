@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only
  * Observe only frames the optics already requested. No polling, synthetic
@@ -73,11 +74,11 @@ function inactiveSurface(node) {
 function mountHistoryWindow(onChange) {
   const selector='[data-turn-transcript]', attr='data-cp-distant';
   const ranks=new Map(), near=new Set(), inside=new Set();
-  let scope, io, tail, pendingTail, dirty=true, active=false, turns=[];
+  let scope, io, tail, pendingTail, dirty=true, active=false;
   function clear() {
     io?.disconnect();io=null;
     for(const t of ranks.keys()) t.removeAttribute(attr);
-    near.clear();inside.clear();ranks.clear();turns=[];scope=tail=pendingTail=null;active=false;dirty=true;
+    near.clear();inside.clear();ranks.clear();scope=tail=pendingTail=null;active=false;dirty=true;
   }
   function visibility(t,visible) {
     if(visible===near.has(t) && t.hasAttribute(attr)===!visible) return false;
@@ -93,7 +94,7 @@ function mountHistoryWindow(onChange) {
     if(scope!==pane) {clear();scope=pane;}
     if(!dirty) return false;
     dirty=false;
-    turns=Array.from(scope.querySelectorAll(selector)).filter(t=>!inactiveSurface(t) && !inSideChat(t));
+    const turns=Array.from(scope.querySelectorAll(selector)).filter(taskVisible);
     const previous=tail;
     tail=turns.at(-1);
     pendingTail=null;
@@ -135,11 +136,10 @@ function mountHistoryWindow(onChange) {
     // A virtualized list can replace the latest turn during a scroll.
     // Refresh this one reference only on an actual task update, leaving
     // observer reconciliation and bubble geometry until scrolling ends.
-    if(!pendingTail?.isConnected)pendingTail=Array.from(scope.querySelectorAll(selector))
-      .findLast(t=>!inactiveSurface(t) && !inSideChat(t));
+    if(!pendingTail?.isConnected)pendingTail=latestTranscript(scope);
     return pendingTail;
   }
-  return {sync,bubbles,clear,taskTurn,dirty(){dirty=true;pendingTail=null;},last:()=>active?tail:null};
+  return {sync,bubbles,clear,taskTurn,dirty(){dirty=true;pendingTail=null;},last:()=>active && !dirty?tail:null};
 }
 
 const sidebarSurface='[data-app-action-sidebar-scroll],[data-sidebar-navigation-root]';

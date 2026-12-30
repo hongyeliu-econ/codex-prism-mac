@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -51,7 +52,35 @@ function lensMap(w,h,radius) {
   return uri;
 }
 
-function mountLiquidGlass(pacer, deferring, measuredBox) {
+// One frame per window. The rim measures first, then the glint can reuse
+// its rect even when their event handlers ran in the opposite order.
+// Keep requeues independent and don't wake the wallpaper or pet clocks.
+function createPointerFrames() {
+  let frame=null, rim=null, glint=null;
+  function draw(now) {
+    frame=null;
+    const edge=rim, light=glint;
+    rim=glint=null;
+    try { edge?.(now); } finally { light?.(now); }
+  }
+  function request(kind,paint) {
+    if(kind==='rim')rim=paint;
+    else glint=paint;
+    if(frame===null)frame=requestAnimationFrame(draw);
+    return true;
+  }
+  function cancel(kind) {
+    if(kind==='rim')rim=null;
+    else glint=null;
+    if(!rim && !glint && frame!==null) {
+      cancelAnimationFrame(frame);
+      frame=null;
+    }
+  }
+  return {request,cancel};
+}
+
+function mountLiquidGlass(pacer, deferring, measuredBox, pointerFrames) {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
   const maps=new Map();
@@ -74,7 +103,7 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
   }
   function suspend() {
     pointer=lastRect=null;
-    cancelAnimationFrame(frame); frame=0;
+    pointerFrames.cancel('glint'); frame=0;
   }
   function cool() {
     if (lit && hot) lit.style.removeProperty('--cp-hot');
@@ -178,7 +207,7 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
     const target=pointer.side?pointer.side.box:box;
     const light=pointer.side?pointer.side.light:specular;
     if(!light?.isConnected || !target?.isConnected)return resetLight();
-    if (now-paintedAt<pacer.gap(now)) {frame=requestAnimationFrame(paint);return;}
+    if (now-paintedAt<pacer.gap(now)) {frame=pointerFrames.request('glint',paint);return;}
     paintedAt=now;
     if(lit!==light){
       cool();
@@ -226,13 +255,13 @@ function mountLiquidGlass(pacer, deferring, measuredBox) {
         if(!hot && (x<r.left-reach || x>r.right+reach || y<r.top-reach || y>r.bottom+reach))return;
       }
     }
-    frame=requestAnimationFrame(paint);
+    frame=pointerFrames.request('glint',paint);
   }
   listen(win,'codex-prism-rim-tuning',()=>{
     if(!tuning.rimStrength) {
-      cancelAnimationFrame(frame);frame=0;
+      pointerFrames.cancel('glint');frame=0;
       cool();
-    } else if(pointer && !frame && moving() && !doc.hidden && !deferring())frame=requestAnimationFrame(paint);
+    } else if(pointer && !frame && moving() && !doc.hidden && !deferring())frame=pointerFrames.request('glint',paint);
   });
   listen(win,'blur',resetLight);
   listen(doc,'pointerleave',resetLight);

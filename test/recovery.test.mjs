@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 // GPL-3.0-only · macOS window lifecycle
@@ -96,18 +97,22 @@ test('steady-state file checks are shared across windows and refreshed on the ne
   await advance(2500);
   assert.equal(windows.length,4);
   const file=getPaths(home).configFile;
-  let reads=0,stats=0;
-  const {readFileSync,statSync}=fs;
-  t.mock.method(fs,'readFileSync',function(p,...args) {
+  let reads=0,stats=0,mkdir=0;
+  const {openSync,statSync,mkdirSync}=fs;
+  t.mock.method(fs,'mkdirSync',function(...args) {
+    mkdir++;
+    return mkdirSync(...args);
+  });
+  t.mock.method(fs,'openSync',function(p,...args) {
     if(p===file)reads++;
-    return readFileSync(p,...args);
+    return openSync(p,...args);
   });
   t.mock.method(fs,'statSync',function(p,...args) {
     if(p instanceof URL && p.pathname.includes('/src/runtime/'))stats++;
     return statSync(p,...args);
   });
   await advance(2500);
-  assert.deepEqual({reads,stats},{reads:1,stats:UI_SOURCE_FILES.length});
+  assert.deepEqual({reads,stats,mkdir},{reads:1,stats:UI_SOURCE_FILES.length,mkdir:0});
   assert(windows.every(w=>w.states===1));
   updateConfigPatch({accent:'iris'},home);
   await advance(2500);

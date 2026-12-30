@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /**
  * Codex Prism — Unit Test Suite (node:test)
@@ -159,11 +160,12 @@ test('idle reads preserve damaged settings and later edits make a private byte-f
   const copy=path.join(root,backups()[0]);
   assert.equal(fs.statSync(copy).mode&0o077,0);
   assert.deepEqual(fs.readFileSync(copy),raw);
-  const {readFileSync}=fs,before=readFileSync(configFile);
-  t.mock.method(fs,'readFileSync',function(p,...rest){
+  const {openSync}=fs,before=fs.readFileSync(configFile);
+  t.mock.method(fs,'openSync',function(p,...rest){
     if(p===configFile)throw Error('unreadable');
-    return readFileSync(p,...rest);
+    return openSync(p,...rest);
   });
   assert.throws(()=>updateConfigPatch({intensity:9},home),/unreadable/);
-  assert.deepEqual(readFileSync(configFile),before);
+  fs.openSync.mock.restore();
+  assert.deepEqual(fs.readFileSync(configFile),before);
 });

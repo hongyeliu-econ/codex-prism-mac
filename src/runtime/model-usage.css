@@ -1,0 +1,53 @@
+/* Codex Prism R9 · Added 2026-12-30 · GPL-3.0-only · See NOTICE */
+#codex-prism-heatmap {
+  & .cp-model-list {
+    margin-top:10px;min-height:64px;max-height:clamp(96px,18vh,162px);
+    overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    padding:0 2px 2px;scroll-padding-top:24px;
+  }
+  & .cp-model-empty {display:block;text-align:center;padding:24px 0;color:var(--hm-muted)}
+  & .cp-model-line {
+    width:100%;position:relative;appearance:none;border:0;border-radius:7px;background:none;
+    padding:6px 8px 9px;display:grid;align-items:center;column-gap:8px;
+    grid-template-columns:minmax(0,1fr) minmax(65px,18%) repeat(3,minmax(48px,11%));
+    font:inherit;color:inherit;text-align:end;overflow-wrap:anywhere;white-space:normal;
+  }
+  & .cp-model-labels {
+    color:var(--hm-muted);font-size:10.5px;padding-block:3px;
+    position:sticky;top:0;z-index:1;background:var(--cp-card);
+  }
+  & .cp-model-line > span:first-child {text-align:start}
+  & .cp-model-group+.cp-model-group {margin-top:3px}
+  & button.cp-model-line {cursor:pointer}
+  & button.cp-model-line:is(:hover,:focus-visible,[aria-expanded="true"]) {background:var(--hm-hover)}
+  & .cp-model-name {display:flex;align-items:center;font-weight:590;gap:7px}
+  & button .cp-model-name::before {
+    content:"";width:5px;height:5px;border:solid currentColor;border-width:1.5px 1.5px 0 0;
+    transform:rotate(45deg);flex:none;margin-inline:1px 2px;
+  }
+  & [aria-expanded="true"] .cp-model-name::before {transform:rotate(135deg)}
+  & .cp-model-line i {
+    position:absolute;inset:auto auto 3px 0;height:3px;min-width:2px;
+    border-radius:4px;background:var(--hm-fill);pointer-events:none;
+  }
+  & [data-model="0"] i {background:color-mix(in srgb,var(--hm-muted) 54%,transparent)}
+  & .cp-model-levels {color:var(--hm-muted);font-size:11px}
+  & .cp-model-levels .cp-model-name {padding-inline-start:20px;font-weight:500}
+  & .cp-model-levels i {height:2px;background:color-mix(in srgb,var(--hm-fill) 60%,transparent)}
+}
+@container (max-width:425px) {
+  #codex-prism-heatmap .cp-model-line {
+    grid-template-columns:minmax(0,1fr) 56px repeat(3,40px);column-gap:4px;
+    font-size:10.5px;padding-inline:2px;
+  }
+  #codex-prism-heatmap .cp-model-name {gap:3px}
+  #codex-prism-heatmap .cp-model-levels .cp-model-name {padding-inline-start:11px}
+}
+@container (max-width:305px) {
+  #codex-prism-heatmap .cp-model-line {grid-template-columns:minmax(0,1fr) 48px 37px 28px 37px;gap:3px}
+  #codex-prism-heatmap .cp-heat-insights .cp-heat-ranges {flex-wrap:wrap}
+}
+@media (forced-colors:active) {
+  #codex-prism-heatmap .cp-model-line i {background:Highlight;forced-color-adjust:none}
+  #codex-prism-heatmap .cp-model-labels {background:Canvas}
+}

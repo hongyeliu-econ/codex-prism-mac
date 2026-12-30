@@ -274,3 +274,24 @@ and glass scheduling, Dock transitions, message and code typography, local
 usage trends, quota estimates and companion previews. R8 also modifies the
 renderer assembly, build metadata, documentation and offline tests.
 The corresponding source retains separate UI modules combined at build time.
+
+================================================================================
+Codex Prism R9 for macOS · local build v0.3.12 · 2026-12-30 · GPL-3.0-only
+================================================================================
+
+Independent modifications to R8. All upstream notices and licenses above
+remain in effect. Thanks to jjj-n and XiGuaOhh for the reports and test cases
+on usage indicators in forked conversations and compact question composers.
+https://github.com/XiGuaOhh/codex-prism/pull/26
+https://github.com/XiGuaOhh/codex-prism/issues/25
+
+The model and effort breakdown, quota continuity and UI refinements draw on
+ideas from RMvdesi and the Obsidian Prism community, including work described at
+https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.1.7-beta.3
+This edition implements them for the macOS Codex client using local events.
+It does not bundle the Obsidian Prism services or installers.
+
+R9 contributors modified the launcher and local I/O, lifecycle cleanup,
+conversation and usage tracking, pointer effects, window styling, scheduling,
+renderer assembly, packaging, tests and documentation. The local build retains
+this fork's update channel, signing policy and original artwork.

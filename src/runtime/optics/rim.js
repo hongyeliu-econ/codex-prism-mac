@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
@@ -48,7 +49,7 @@ const rimCore = (function (root) {
   function createPrismRimCanvasController({
     isDestroyed: dead, isDarkTheme: isDk, motionReduced: mRed, getMinFrameGapMs: gGap, getAmbientIntensity: gAmb, getAccentTone: gAcc,
     canMountRealCanvas: canCv, setAttrIfChanged: sA, runGuardedMut: gM, getActiveCrystalTrack: gTrk, setCrystalPointerClient: sCrys,
-    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended, getBubbles, getActiveBox, getSideBoxes,
+    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended, getBubbles, getActiveBox, getSideBoxes, pointerFrames,
   }) {
     const ptr = { x: -9999, y: -9999 };
     let sideTarget;
@@ -265,7 +266,6 @@ const rimCore = (function (root) {
     };
 
     const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1, light = 1) => {
-      if (dragOff()) return true;
       if (!e || !e.ctx || !e.cv) return false;
       if (!active || amb <= 0.001) { clrEnt(e); return true; }
       if (!e.rect) return false;
@@ -552,6 +552,7 @@ const rimCore = (function (root) {
           const st = inR && ab(ly) < reach ? mn(1, power * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / reach) : 0;
           if (!compRim || st > compRim.strength) compRim = { localX: lx, strength: st, toneKey: tk, dark };
         }
+        if (!inR && e.cl && e.ctx) return;
         if (e.ctx && paintRim(e, inR, lx, ly, gradR, dark, tk, power, e.input ? tuning.rimLight / 100 : 1)) return;
         const setP = (k, cur, val) => (cur !== val ? (e.box.style.setProperty(k, val), val) : cur);
         e.px = setP(vx, e.px, inR ? `${lx.toFixed(1)}px` : '-9999px'); e.py = setP(vy, e.py, inR ? `${ly.toFixed(1)}px` : '-9999px');
@@ -564,8 +565,8 @@ const rimCore = (function (root) {
       if (aRd) { dpx = x; dpy = y; } else rstP();
       emitComp(compRim); armIdle();
     };
-    const schedRaf = () => { if (!raf && !isSuspended?.() && isFn(G.requestAnimationFrame)) raf = requestAnimationFrame(flushPtr); };
-    const clrRaf = () => { if (raf) { isFn(G.cancelAnimationFrame) && cancelAnimationFrame(raf); raf = 0; } };
+    const schedRaf = () => { if (!raf && !isSuspended?.() && isFn(G.requestAnimationFrame)) raf = pointerFrames.request('rim',flushPtr); };
+    const clrRaf = () => { if (raf) { pointerFrames.cancel('rim'); raf = 0; } };
     const SB_SEL = 'aside,[data-app-shell-left-panel-appearance],[data-sidebar-navigation-root],#codex-prism-dock-host';
     let sbT = null, sbR = false, sbAt = 0;
     const inSb = (t, now) => (t && t === sbT && now - sbAt < 120) ? sbR : (sbT = t || null, sbAt = now, sbR = !!T(() => t?.closest?.(SB_SEL)));

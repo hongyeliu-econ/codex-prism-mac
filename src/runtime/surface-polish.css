@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Keep the frosted surface and tint behind a modal or a native photo zoom.
    Only the input's displacement can show the wrong frame while the host
@@ -13,4 +14,79 @@ html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] {
       & > .cp-glass-light { --cp-hot:0!important; }
     }
   }
+}
+
+/* The picker measures its original translated labels and can stack several
+   of them for a transition. Paint only the matching pair. No generated text,
+   extra horizontal space, timer, or dependence on the selected model name. */
+@media screen and (forced-colors:none) {
+  html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) {
+    & #root [data-composer-surface-variant]
+      button[data-selected-reasoning-effort]:not(:disabled,[aria-disabled="true"],[data-daybreak-animation],
+        [data-locked="true"],[data-lock-reason],[contenteditable="true"] *) {
+      &[data-selected-reasoning-effort="none"] [data-reasoning-effort="none"] {
+        --cp-label-accent:var(--cp-muted);
+      }
+      &[data-selected-reasoning-effort="minimal"] [data-reasoning-effort="minimal"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#315766,#bddce6));
+      }
+      &[data-selected-reasoning-effort="low"] [data-reasoning-effort="low"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#105344,#96edd6));
+      }
+      &[data-selected-reasoning-effort="medium"] [data-reasoning-effort="medium"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#143e7c,#abd6ff));
+      }
+      &[data-selected-reasoning-effort="high"] [data-reasoning-effort="high"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#312e80,#bcc5ff));
+      }
+      &[data-selected-reasoning-effort="xhigh"] [data-reasoning-effort="xhigh"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#7a2d15,#ffbb9e));
+      }
+      &[data-selected-reasoning-effort="max"] [data-reasoning-effort="max"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#654207,#ffe188));
+      }
+      &[data-selected-reasoning-effort="ultra"] [data-reasoning-effort="ultra"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#542389,#e1baff));
+      }
+      &[data-selected-reasoning-effort="persistent"] [data-reasoning-effort="persistent"] {
+        --cp-label-accent:var(--cp-effort-mono,light-dark(#722254,#ffd0ea));
+      }
+    }
+    &[data-codex-prism-accent="mono"] { --cp-effort-mono:var(--cp-ink); }
+    /* The native range already follows the slider. Only its fill needs a
+       sheen. Keep disabled tracks, lock stripes, thumb and hit boxes native. */
+    & [role="menu"] [data-model-picker-power-slider] {
+      & [data-locked="false"]:not([data-disabled],[aria-disabled="true"]) [class^="Range-"] {
+        --cp-action:linear-gradient(175deg,#fff4,transparent 48%,#10162b12),
+          linear-gradient(105deg,var(--cp-action-end),var(--cp-tint) 76%);
+      }
+      & [data-locked="true"] [class^="Track-"] {
+        background:repeating-linear-gradient(135deg,var(--cp-line) 0 1px,transparent 1px 5px)!important;
+      }
+    }
+  }
+}
+
+/* Some embedded image grids have explicit rows even when *every* image
+   was replaced with a hidden failure marker. Let content size them again.
+   A recovery, caption, action, placeholder, or working tile keeps its layout.
+   Nothing is deleted or hidden, including any direct fallback text. */
+@media screen {
+  html[data-codex-prism-enabled="1"] #root :is([data-turn-transcript],[data-dil-response])
+    [data-w-component="grid"]:has(
+      > span[hidden][data-w-image-load-failed],
+      > [data-w-component="grid-item"] > span[hidden][data-w-image-load-failed]
+    ):not(:has(
+      > :not([data-w-component="grid-item"],span[hidden][data-w-image-load-failed]:not([data-w-image-load-recovery-pending])),
+      > [data-w-component="grid-item"] > :not(span[hidden][data-w-image-load-failed]:not([data-w-image-load-recovery-pending]))
+    )) {
+      grid-template-rows:none!important;
+      grid-auto-rows:auto!important;
+      row-gap:0!important;
+      &, & > [data-w-component="grid-item"] {
+        block-size:auto!important;
+        min-block-size:0!important;
+        aspect-ratio:auto!important;
+      }
+    }
 }

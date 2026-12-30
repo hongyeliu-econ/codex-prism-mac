@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -336,7 +337,7 @@ function mountPrismDock() {
       text('当前版本无法通过界面热更新安装。热更新只能更换界面，无法替换启动器或后台程序。',
         'This release needs a full install. Live updates can only replace the interface, not the launcher or service.');
     const steps=el('ol','install-steps',
-      el('li','',text('在发布页下载并解压 Codex-Prism-R8-macOS-arm64.zip。','Download and unzip Codex-Prism-R8-macOS-arm64.zip from Releases.')),
+      el('li','',text('在发布页下载并解压 Codex-Prism-R9-macOS-arm64.zip。','Download and unzip Codex-Prism-R9-macOS-arm64.zip from Releases.')),
       el('li','',text('保存工作，按 ⌘Q 完全退出 ChatGPT / Codex。','Save your work and quit ChatGPT / Codex with ⌘Q.')),
       el('li','',text('用新版替换原来的 Codex Prism.app，再从它启动。','Replace the old Codex Prism.app and relaunch it.')));
     const link=el('a','chip primary',text('打开发布页','Open release page'));

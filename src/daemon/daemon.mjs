@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · daemon adapted for macOS private pipe, 2026-12-17 · GPL-3.0-only */
 import crypto from 'node:crypto';
@@ -31,9 +32,18 @@ export const WINDOW_STATUS = `(() => {
     document.getElementById('codex-prism-dock-host') && window.__codexPrismVersion || '';
 })()`;
 export async function watch(pipe, homeDir, onReady, signal) {
+  // A pipe can be closed without the process exiting. Wake immediately even
+  // in a long recovery backoff and discard all in-progress upload buffers.
+  if (pipe.signal) signal = signal ? AbortSignal.any([signal,pipe.signal]) : pipe.signal;
   let failures = 0, lastPoll = Date.now();
+  function retire(entry) {
+    if (!entry) return;
+    entry.ready=false;
+    uploads.delete(entry);
+    entry.session?.close();
+  }
   function resetSessions() {
-    for (const entry of sessions.values()) entry.session.close();
+    for (const entry of sessions.values()) retire(entry);
     sessions.clear();
   }
   const defaults = createDefaultConfig();
@@ -237,7 +247,7 @@ export async function watch(pipe, homeDir, onReady, signal) {
     await showUpdate(entry,updater.state());
   }
 
-  while (!pipe.closed && !signal?.aborted) {
+  async function poll() {
     const now = Date.now();
     if (now - lastPoll > 60000) {
       resetSessions();
@@ -252,7 +262,7 @@ export async function watch(pipe, homeDir, onReady, signal) {
       failures = 0;
       for (const [id,entry] of sessions) {
         if (entry.session.closed || !pages.some(p=>p.targetId === id)) {
-          entry.session.close();
+          retire(entry);
           sessions.delete(id);
         } else if (now - uploads.get(entry)?.lastChunk >= UPLOAD_IDLE_MS) {
           uploads.delete(entry);
@@ -302,7 +312,7 @@ export async function watch(pipe, homeDir, onReady, signal) {
         } catch (err) {
           complete = false;
           const retired = entry?.session?.closed;
-          entry?.session?.close();
+          retire(entry);
           sessions.delete(targetId);
           if (!pipe.closed && !retired) appendLog('Mount: '+err.message,homeDir);
         }
@@ -320,9 +330,13 @@ export async function watch(pipe, homeDir, onReady, signal) {
       if (failures === 3) resetSessions();
       if (!pipe.closed && (failures <= 3 || failures % 10 === 0)) appendLog('Poll: '+err.message,homeDir);
     }
-    if (pipe.closed || signal?.aborted) break;
+    if (pipe.closed || signal?.aborted) return;
     const pause = failures ? Math.min(30000, 1000 * 2 ** Math.min(5, failures-1)) : reported ? 2500 : 500;
     await timers.setTimeout(pause,undefined,{signal}).catch(error=>{if (!signal?.aborted) throw error;});
   }
-  resetSessions();
+  try {
+    while (!pipe.closed && !signal?.aborted) await poll();
+  } finally {
+    resetSessions();
+  }
 }

@@ -1,3 +1,5 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
+ * Model and effort grouping inspired by RMvdesi/obsidian-prism #574. */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
  * Keep the R7 history readable on rollback. Additional daily counters
  * hold sample numerators and denominators, never messages or identities. */
@@ -17,8 +19,8 @@ function calendarSettings(ui) {
     !heat.available && note(text('当前环境无法在多窗口间去重，已暂停统计。','Window synchronization is unavailable. Tracking is paused.')),
     line(display,toggle(display,show,on=>heat.change({show:on}),
       text('隐藏卡片不影响统计。','Hiding the card leaves tracking unchanged.'))),
-    note(text('首页可按日或按周看趋势。平均速度按采样时长计算，包含等待时间。缓存命中率按输入量加权。缺少样本时显示 —。',
-      'Choose daily or weekly trends on home. Speed includes waits and is weighted by sampled time. Cache hits are weighted by input tokens. A dash means no usable samples.')),
+    note(text('首页可按日、周或模型查看。模型与推理档位按本机收到的通知估算，缺少标识的用量列为未归类。平均速度含等待时间，缓存命中按输入量加权。缺少样本时显示 —。',
+      'Choose daily, weekly or model views on home. Model and effort estimates use client reports. Unidentified usage stays unclassified. Speed includes waits. Cache hits are input-weighted. A dash means no samples.')),
     note(text('用量与样本按天保存在本机，不读取对话，不上传。使用时清理 365 天以前的记录。隐藏并暂停后，记录会保留到下次使用或手动清空。首笔可能漏计，重启或恢复统计后会话可能重复计次。',
       'Daily totals and samples stay local. No chat history or uploads. Records outside the 365-day window are trimmed during use. When hidden and paused, they remain until you resume or clear them. The first request may be missed. Sessions may count again after a restart or pause.')),
     heat.quota?.panel(),
@@ -30,6 +32,7 @@ function mountTokenCalendar() {
   const key='codex-prism:heat-v2',history='codex-prism:heat-days-v2';
   const samples='codex-prism:usage-samples-v1';
   const quota=typeof mountQuotaPace==='function'?mountQuotaPace():null;
+  const models=typeof createModelUsage==='function'?createModelUsage(load):null;
   const ranges=['7','30','365'];
   const valid=n=>Number.isSafeInteger(n) && n>=0;
   const dayKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
@@ -59,7 +62,8 @@ function mountTokenCalendar() {
   }
   function readDays(now=new Date(),revision=prefs.revision) {
     const days={},data=load(history,32768),snapshot=load(samples,40960);
-    if(!data || typeof data!=='object' || Array.isArray(data))return {days,stale:data!==undefined || snapshot!==undefined};
+    if(!data || typeof data!=='object' || Array.isArray(data))return {days,
+      stale:models?.read(days,revision) || data!==undefined || snapshot!==undefined};
     // Even the R7 writer advances the revision on clear. Never resurrect
     // samples if a new day total happens to match the erased one exactly.
     const extra=snapshot?.revision===revision?snapshot.days:null;
@@ -76,7 +80,7 @@ function mountTokenCalendar() {
         if(validDaily(combined)){days[day]=combined;matched++;}
       }
     }
-    return {days,stale:Object.keys(days).length!==Object.keys(data).length ||
+    return {days,stale:models?.read(days,revision) || Object.keys(days).length!==Object.keys(data).length ||
       (snapshot!==undefined && (!matched || matched!==Object.keys(extra).length))};
   }
   let prefs=defaults,days={},box,pane,closed=false,appOn=config.enabled;
@@ -129,14 +133,14 @@ function mountTokenCalendar() {
       if(!before.revision && patch.enabled && patch.show==null)next.show=true;
       if(erase || !before.revision || before.enabled!==next.enabled)
         next.revision=before.revision===Number.MAX_SAFE_INTEGER?1:before.revision+1;
-      // Only R8 knows how to carry the companion counters across a pause.
+      // Carry companion counters across pauses made by this renderer.
       // Revalidate the old generation under the lock before the handoff.
       if(!erase && before.revision && before.revision!==next.revision){
         const kept=readDays(new Date(),before.revision);
         storeDays(kept.days,next.revision,true);
       }
       win.localStorage.setItem(key,JSON.stringify(next));
-      if(erase){win.localStorage.removeItem(samples);win.localStorage.removeItem(history);}
+      if(erase){models?.clear();win.localStorage.removeItem(samples);win.localStorage.removeItem(history);}
       sync(true,erase);
     });
   }
@@ -147,7 +151,8 @@ function mountTokenCalendar() {
       if(row[4] || row[6])extra[date]=[row[0],...row.slice(4)];
     }
     // Keep the v2 history as the commit marker and the sole cross-window
-    // invalidation event. Both writes run under the same existing Web Lock.
+    // invalidation event. All writes run under the same existing Web Lock.
+    try{models?.save(data,revision);}catch{warn();}
     try{
       if(Object.keys(extra).length)win.localStorage.setItem(samples,JSON.stringify({revision,days:extra}));
       else win.localStorage.removeItem(samples);
@@ -202,11 +207,12 @@ function mountTokenCalendar() {
       days=data;midnight();render();
     });
   }
-  function add(s,day,delta) {
+  function add(s,day,delta,code) {
     const prior=s.pending.get(day)||days[day];
     const target=delta.map((n,i)=>n+(prior?.[i]||0));
     target[3]=Math.max(1,target[3]);
     if(!validDaily(target))return;
+    models?.add(target,prior,delta,code);
     remember(s.pending,day,target);
     s.bus.postMessage({day,target,revision:s.revision});
     commit(s);
@@ -214,7 +220,11 @@ function mountTokenCalendar() {
   function mirror(s,day,target) {
     if(!validDate(day) || !validDaily(target) ||
        days[day]?.[0]>=target[0] || s.pending.get(day)?.[0]>=target[0])return;
-    remember(s.pending,day,target);
+    // Rebuild the numeric row to drop arbitrary custom properties from a
+    // mirrored Array. The renderer never forwards raw metadata to storage.
+    const clean=target.slice();
+    if(models?.validRows(target.models,clean))clean.models=target.models;
+    remember(s.pending,day,clean);
     commit(s);
   }
 
@@ -238,7 +248,9 @@ function mountTokenCalendar() {
   function observe(s,event) {
     const {owner,turn,total,last,at}=event;
     if(!token(owner) || (!token(turn) && turn!==null) || !valid(at) || at>Date.now()+1000)return;
-    if(event.start===true) {
+    if(event.kind || event.start===true) {
+      if(at>=s.since)models?.attribute(s,event,remember);
+      if(event.start!==true)return;
       if(turn && at>=s.since)remember(s.starts,turn,at);
       return;
     }
@@ -278,9 +290,14 @@ function mountTokenCalendar() {
     const same=turn && turn===prev?.turn && valid(prev.at) && prev.at<=at;
     const elapsed=same && output && total[2]!==null && baseline[2]!==null ? at-prev.at : 0;
     const timed=elapsed>=250 && elapsed<=300000;
-    remember(s.cursors,owner,{counts:total,day:delta?day:prev?.day,cache,turn,
+    const code=models?.attribute(s,event,remember)||0;
+    remember(s.cursors,owner,{counts:total,day:delta?day:prev?.day,cache,turn,lastCode:code,
       at:same && total[2]===baseline[2]?prev.at:at});
-    if(delta && s.writer)add(s,day,[delta,input,output,Number(day!==prev?.day),known,hits,timed?output:0,timed?elapsed:0]);
+    // A jump can straddle a turn boundary or a mid-turn reroute. Attribute
+    // it only if the binding held or a single request explains the delta.
+    const exact=latest && last[0]===delta && (last[1]===null || (last[1]===input && last[2]===output));
+    const certain=(same && prev.lastCode===code) || exact;
+    if(delta && s.writer)add(s,day,[delta,input,output,Number(day!==prev?.day),known,hits,timed?output:0,timed?elapsed:0],certain?code:0);
   }
 
   // All open windows mirror the same transient high-water marks. Only the
@@ -296,7 +313,11 @@ function mountTokenCalendar() {
     }
     if(event.join===true) {
       if(s.writer) {
-        s.bus.postMessage({revision:s.revision,cursors:[...s.cursors]});
+        // A late window may become the writer before the next turn starts.
+        // A reroute can precede the next token report. Keep the live code
+        // separate from the lastCode already attached to the usage cursor.
+        const cursors=Array.from(s.cursors,([id,item])=>[id,{...item,binding:s.models.get(item.turn)}]);
+        s.bus.postMessage({revision:s.revision,cursors});
         for(const [day,target] of s.pending)s.bus.postMessage({day,target,revision:s.revision});
       }
       return;
@@ -309,8 +330,13 @@ function mountTokenCalendar() {
         const [id,item]=pair,prev=s.cursors.get(id);
         if(!token(id) || !validCounts(item?.counts) ||
            (item.day!=null && !validDate(item.day)))continue;
-        if(!prev || item.counts[0]>prev.counts[0])remember(s.cursors,id,{counts:item.counts,day:item.day,
-          turn:token(item.turn)?item.turn:null,at:valid(item.at)?item.at:null,
+        if(prev && item.counts[0]<=prev.counts[0])continue;
+        const turn=token(item.turn)?item.turn:null,at=valid(item.at)?item.at:null;
+        const binding=item.binding;
+        if(turn && valid(binding?.at) && binding.at<=Date.now()+1000 && !s.models.has(turn) && models?.validCode(binding.code))
+          remember(s.models,turn,{code:binding.code,at:binding.at});
+        remember(s.cursors,id,{counts:item.counts,day:item.day,turn,at,
+          lastCode:models?.validCode(item.lastCode)?item.lastCode:0,
           cache:valid(item.counts[1]) && valid(item.cache) && item.cache<=item.counts[1]?item.cache:null});
       }
       return;
@@ -341,7 +367,8 @@ function mountTokenCalendar() {
   function enqueue(s,thread,id,event) {
     let entry=s.queue.at(-1);
     const day=dayKey(new Date(event.at));
-    if(!entry || entry.thread!==thread || entry.id!==id || entry.day!==day || event.start){
+    if(!entry || entry.thread!==thread || entry.id!==id || entry.day!==day || event.start ||
+       event.kind || entry.first?.kind || (entry.first && entry.first.code!==event.code)){
       if(s.queue.length>=512)s.queue.shift();
       s.queue.push(entry={thread,id,day});
     }
@@ -358,13 +385,26 @@ function mountTokenCalendar() {
     const s=session,msg=e.data;
     if(!s || !active() || e.source!==win || e.origin!==win.location.origin ||
        msg?.type!=='mcp-notification')return;
-    const start=msg.method==='turn/started';
-    if(!start && msg.method!=='thread/tokenUsage/updated')return;
-    const {threadId,turnId,turn,tokenUsage,startedAtMs,startedAt}=msg.params||{};
-    const host=msg.hostId??'local',id=turnId??turn?.id;
+    const method=msg.method,start=method==='turn/started';
+    const kind=!models?null:method==='thread/settings/updated'||method==='thread/started'?'settings':
+      method==='model/rerouted'?'reroute':method==='model/safetyBuffering/updated'?'model':null;
+    if(!start && !kind && method!=='thread/tokenUsage/updated')return;
+    const params=msg.params||{}, {turnId,turn,tokenUsage,startedAtMs,startedAt}=params;
+    const initial=method==='thread/started';
+    const threadId=initial?params.thread?.id:params.threadId;
+    const host=msg.hostId??'local',id=kind==='settings'?null:turnId??turn?.id;
     const validId=k=>typeof k==='string' && /^[\w.:-]{1,160}$/.test(k);
-    if(!validId(host) || !validId(threadId) || ((start || id!=null) && !validId(id)))return;
+    if(!validId(host) || !validId(threadId) ||
+       ((start || id!=null || (kind && kind!=='settings')) && !validId(id)))return;
     const at=Date.now();
+    if(kind){
+      const source=initial?params.thread:kind==='settings'?params.threadSettings:
+        kind==='reroute'?{model:params.toModel}:params;
+      const thread=JSON.stringify([host,taskThread(host,threadId)]);
+      enqueue(s,thread,id,{kind,at,code:models.identify(source)||0});
+      return;
+    }
+    let opened;
     if(start) {
       const raw=turn?.startedAtMs??turn?.startedAt??startedAtMs??startedAt;
       // Reject replays of a turn already in progress at enable or restart.
@@ -372,12 +412,14 @@ function mountTokenCalendar() {
       if(!Number.isFinite(raw))return;
       const time=raw<1e11?raw*1000:raw;
       if(time>at+1000 || time<s.since)return;
+      opened=Math.min(time,at);
     }
     const total=counts(tokenUsage?.total),last=counts(tokenUsage?.last);
     if(!start && !total)return;
     // Both host and thread may themselves contain colons.
     const thread=JSON.stringify([host,taskThread(host,threadId)]);
-    enqueue(s,thread,id,{start,at,total,last,cache:cached(tokenUsage?.total),recent:cached(tokenUsage?.last)});
+    const code=models?.identify(start?turn:tokenUsage)??models?.identify(params);
+    enqueue(s,thread,id,{start,opened,at,total,last,cache:cached(tokenUsage?.total),recent:cached(tokenUsage?.last),code});
   }
   function disconnect() {
     const s=session;
@@ -385,13 +427,14 @@ function mountTokenCalendar() {
     session=null;
     s.abort.abort();s.release?.();s.bus?.close();
     s.queue.length=s.waiting.length=0;s.starts.clear();s.cursors.clear();s.pending.clear();
+    s.models.clear();s.settings.clear();
   }
   function connect() {
     if(session && (!active() || session.revision!==prefs.revision))disconnect();
     if(session || !active() || !capable())return;
     const name='codex-prism:heat:'+instance;
     const s={since:Date.now(),revision:prefs.revision,abort:new AbortController(),
-      cursors:new Map(),starts:new Map(),pending:new Map(),waiting:[],queue:[],unavailable};
+      cursors:new Map(),starts:new Map(),pending:new Map(),models:new Map(),settings:new Map(),waiting:[],queue:[],unavailable};
     const {signal}=s.abort;
     function unavailable() {
       if(s!==session || closed || disposed)return;
@@ -509,7 +552,9 @@ function mountTokenCalendar() {
       ['heat',text('热力图','Heatmap'),text('每日用量热力图','Daily token heatmap')],
       ['day',text('按日','Daily'),text('每日用量趋势','Daily token trend')],
       ['week',text('按周','Weekly'),text('每周用量趋势，周一开始，只统计所选日期','Weekly token trend, Monday start, selected dates only')],
+      ['models',text('模型','Models'),text('模型用量估算与推理档位','Estimated model usage and effort')],
     ]){
+      if(!models && name==='models')continue;
       const b=button('',label,()=>{
         if(chart===name)return;
         chart=name;render();
@@ -523,6 +568,53 @@ function mountTokenCalendar() {
     const efficiency=el('div','cp-heat-averages',
       el('span','',text('平均速度','Avg. speed'),speed),
       el('span','',text('缓存命中','Cache hit'),cache));
+    const put=usageText;
+    const split=([n,input,output])=>n && input+output===n?
+      text('输入 ','In ')+fmt.format(input)+'  ·  '+text('输出 ','Out ')+fmt.format(output):'';
+    const empty=Array(8).fill(0),totals=empty.slice();
+    const ratio=n=>n && n<0.1?'<0.1':decimal.format(n);
+    const rate=([,,,,known,hits,tokens,ms])=>[
+      ms?ratio(tokens/ms*1000)+' TPS':'—', known?ratio(hits/known*100)+'%':'—',
+    ];
+    function averages(row) {
+      const [tps,hit]=rate(row),[,,,,known,hits,tokens,ms]=row;
+      put(speed,tps);put(cache,hit);
+      const missing=text('此时段没有可用样本','No usable samples for this period');
+      setAttr(speed.parentElement,'title',ms?
+        text('采样输出 / 用时（含等待）','Sampled output / time including waits')+' · '+fmt.format(tokens)+' tokens / '+decimal.format(ms/1000)+' s':missing);
+      setAttr(cache.parentElement,'title',known?
+        text('采样缓存 / 输入','Sampled cached / input')+' · '+fmt.format(hits)+' / '+fmt.format(known)+' tokens':missing);
+    }
+    const focusedTab=root.contains(doc.activeElement) && doc.activeElement.dataset.range;
+    const focusedDay=root.contains(doc.activeElement) && doc.activeElement.dataset.day;
+    const focusedChart=root.contains(doc.activeElement) && doc.activeElement.dataset.chart;
+    root.dataset.range=range;root.dataset.chart=mode;
+    function updateHead(activeDays) {
+      const [sum,,,visits]=totals;
+      setAttr(total,'data-total',sum);
+      setAttr(total,'title',fmt.format(sum)+' tokens');
+      put(total,amount(sum));put(used,fmt.format(activeDays));put(sessions,amount(visits));
+      if(status.hidden!==!!session)status.hidden=!!session;
+      put(status,prefs.enabled?text('暂不可用','Unavailable'):text('已暂停','Paused'));
+    }
+    const insights=el('div','cp-heat-insights',types,efficiency);
+    function focusControls(){
+      if(focusedTab)tabs.querySelector('[data-range="'+focusedTab+'"]')?.focus({preventScroll:true});
+      if(focusedChart)types.querySelector('[data-chart="'+mode+'"]').focus({preventScroll:true});
+    }
+    if(mode==='models' && models){
+      const table=models.view({amount,fmt,rate,ratio});
+      const from=dayKey(offset(new Date(),1-span));
+      const note=el('span','cp-heat-detail',text('按客户端通知估算 · 点模型展开推理档位 · 占比以时段总量为准',
+        'Estimated from client reports. Expand a model for effort. Shares use the period total.'));
+      root.replaceChildren(head,table.list,el('div','cp-heat-foot',status,note),insights);
+      focusControls();
+      return {today,locale,range,mode,update(){
+        totals.fill(0);
+        updateHead(table.update(days,from,today,totals));
+        averages(totals);
+      }};
+    }
     const grid=el('div',trend?'cp-heat-bars':'cp-heat-grid'),months=el('div','cp-heat-months'),labels=el('div','cp-heat-labels');
     grid.setAttribute('role','group');
     grid.setAttribute('aria-label',weekly?text('每周用量，方向键选择周','Weekly usage. Use arrow keys to select a week.'):
@@ -571,23 +663,6 @@ function mountTokenCalendar() {
       if(item.day===today)cell.setAttribute('aria-current','date');
       grid.append(cell);item.cell=cell;
     }
-    const put=usageText;
-    const split=([n,input,output])=>n && input+output===n?
-      text('输入 ','In ')+fmt.format(input)+'  ·  '+text('输出 ','Out ')+fmt.format(output):'';
-    const empty=Array(8).fill(0),totals=empty.slice();
-    const ratio=n=>n && n<0.1?'<0.1':decimal.format(n);
-    const rate=([,,,,known,hits,tokens,ms])=>[
-      ms?ratio(tokens/ms*1000)+' TPS':'—', known?ratio(hits/known*100)+'%':'—',
-    ];
-    function averages(row) {
-      const [tps,hit]=rate(row),[,,,,known,hits,tokens,ms]=row;
-      put(speed,tps);put(cache,hit);
-      const missing=text('此时段没有可用样本','No usable samples for this period');
-      setAttr(speed.parentElement,'title',ms?
-        text('采样输出 / 用时（含等待）','Sampled output / time including waits')+' · '+fmt.format(tokens)+' tokens / '+decimal.format(ms/1000)+' s':missing);
-      setAttr(cache.parentElement,'title',known?
-        text('采样缓存 / 输入','Sampled cached / input')+' · '+fmt.format(hits)+' / '+fmt.format(known)+' tokens':missing);
-    }
     let highlighted,summary;
     function show(cell) {
       if(highlighted && highlighted!==cell)highlighted.removeAttribute('aria-describedby');
@@ -621,15 +696,10 @@ function mountTokenCalendar() {
       e.preventDefault();e.stopPropagation();
       cells[Math.max(0,Math.min(index+step,cells.length-1))].cell.focus();
     };
-    const focusedTab=root.contains(doc.activeElement) && doc.activeElement.dataset.range;
-    const focusedDay=root.contains(doc.activeElement) && doc.activeElement.dataset.day;
-    const focusedChart=root.contains(doc.activeElement) && doc.activeElement.dataset.chart;
-    root.dataset.range=range;root.dataset.chart=mode;
     root.replaceChildren(head,el('div','cp-heat-chart',year&&!trend&&labels,pan),
-      el('div','cp-heat-foot',status,tip,legend),el('div','cp-heat-insights',types,efficiency));
-    if(focusedTab)tabs.querySelector('[data-range="'+focusedTab+'"]')?.focus({preventScroll:true});
+      el('div','cp-heat-foot',status,tip,legend),insights);
+    focusControls();
     if(focusedDay)(cells.find(item=>item.day===focusedDay)||cells.at(-1)).cell.focus({preventScroll:true});
-    if(focusedChart)types.querySelector('[data-chart="'+mode+'"]').focus({preventScroll:true});
     return {today,locale,range,mode,update(){
       let activeDays=0,peak=0;
       totals.fill(0);
@@ -651,13 +721,9 @@ function mountTokenCalendar() {
         for(let i=0;i<counts.length;i++)totals[i]+=counts[i];
         peak=Math.max(peak,counts[0]);
       }
-      const [sum,input,output,visits]=totals;
-      setAttr(total,'data-total',sum);
-      setAttr(total,'title',fmt.format(sum)+' tokens');
-      put(total,amount(sum));put(used,fmt.format(activeDays));put(sessions,amount(visits));
+      const [sum,input,output]=totals;
+      updateHead(activeDays);
       if(trend)put(legend,text('峰值 ','Peak ')+amount(peak));
-      if(status.hidden!==!!session)status.hidden=!!session;
-      put(status,prefs.enabled?text('暂不可用','Unavailable'):text('已暂停','Paused'));
       for(const item of cells) {
         const {date,end,cell,counts}=item,n=counts[0];
         const level=n?(trend?Math.round(n/peak*1000)/10:Math.ceil(4*Math.sqrt(n/peak))):0;

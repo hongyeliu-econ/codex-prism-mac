@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -700,8 +701,8 @@ function creditsCard() {
       credit(text('桌面版','Desktop port'),'XiGuaOhh/codex-prism','XiGuaOhh / Codex Prism'),
       credit(text('原作','Original'),'RMvdesi/obsidian-prism','RMvdesi / Obsidian Prism')),
     note('© 2026 RMvdesi · 0DNANCY · AG Pulse · LLYSH-HANNARI · yiheng8023 · chimney'),
-    note(text('R8 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
-      'R8 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
+    note(text('R9 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
+      'R9 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
     note(text('许可和完整署名见源码根目录或应用包内 Contents/Resources/Prism 中的文件。',
       'See these files in the source root or Contents/Resources/Prism inside the app.')),
     el('code','source','LICENSE · NOTICE · THIRD_PARTY_NOTICES.md'));
@@ -718,9 +719,9 @@ function systemView(ui) {
     card(heading(text('入口位置','Button position'),
       button('chip',text('恢复入口位置','Reset button position'),ui.resetTrigger,icon('undo',13),text('回到标题栏','Reset'))),
       note(text('拖动棱镜图标即可移位，按 Esc 取消。聚焦图标后可用方向键微调，按住 ⇧ 每次移动 10 像素。','Drag the prism to move it. Esc cancels. With the button focused, use arrow keys to move by 1 px or hold ⇧ for 10 px.'))),
-    card(heading('Codex Prism R8',el('span','metric','v'+UI_VERSION)),
-      note(text('macOS 独立修改版 · 2026-12-28','Independent macOS fork · 2026-12-28')),
-      (['0.3.8','0.3.9','0.3.10'].includes(UI_VERSION) || !heat) && note(text('R8 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R8。','R8 interface loaded. When tasks finish, quit with ⌘Q and reopen Codex Prism to load all R8 components.')),
+    card(heading('Codex Prism R9',el('span','metric','v'+UI_VERSION)),
+      note(text('macOS 独立修改版 · 2026-12-30','Independent macOS fork · 2026-12-30')),
+      (['0.3.8','0.3.9','0.3.10','0.3.11'].includes(UI_VERSION) || !heat) && note(text('R9 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R9。','R9 interface loaded. When tasks finish, quit with ⌘Q and reopen Codex Prism to load all R9 components.')),
       !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a newer build.')),
       note(text('要恢复原界面，退出后从官方图标启动。','Quit and reopen from the official app icon to run without Prism.')),
       el('code','source',text('界面标识 ','UI build ')+VERSION)),

@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 // macOS private pipe · GPL-3.0-only · 2026-12-17
 import {randomUUID} from 'node:crypto';
 import {isEligibleCodexTarget} from './target-filter.mjs';
@@ -7,14 +8,22 @@ export const HOST_BINDING_NAME = '__codexPrismHostCall';
 export function connect(child) {
   const [, , , input, output] = child.stdio;
   const calls = new Map(), sessions = new Map();
+  const stop = new AbortController();
   const worldName = 'prism-' + randomUUID();
   let next = 0, tail = '', closed = false;
 
   function close() {
+    if (closed) return;
     closed = true;
+    tail = '';
+    child.off('exit',close);
+    output.off('data',read);
     sessions.clear();
     for (const call of calls.values()) call.reject(Error('应用连接已关闭'));
     calls.clear();
+    stop.abort();
+    input.destroy();
+    output.destroy();
   }
   function detach(id, remote = true) {
     if (!sessions.delete(id)) return;
@@ -45,19 +54,19 @@ export function connect(child) {
       state.handle(p.payload);
     }
   }
-  input.on('error', close);
-  output.on('error', close).on('end', close);
+  input.on('error', close).once('close', close);
+  output.on('error', close).once('end', close).once('close', close);
   child.once('exit', close);
-  output.setEncoding('utf8').on('data', chunk => {
+  output.setEncoding('utf8').on('data',read);
+  function read(chunk) {
     const frames = (tail + chunk).split('\0');
     tail = frames.pop();
     for (const frame of frames) {
       if (!frame || closed) continue;
-      let msg;
-      try { msg = JSON.parse(frame); } catch { close(); return; }
-      receive(msg);
+      try { receive(JSON.parse(frame)); }
+      catch { close(); return; }
     }
-  });
+  }
   function send(method, params = {}, sessionId, timeout = 8000, onResponse) {
     if (closed || (sessionId && !sessions.has(sessionId))) return Promise.reject(Error('应用连接已关闭'));
     const id = ++next;
@@ -70,11 +79,13 @@ export function connect(child) {
         // Register synchronously: the very next frame may detach this session.
         try { onResponse?.(result); resolve(result); } catch (err) { reject(err); }
       }});
-      input.write(JSON.stringify({id,method,params,sessionId}) + '\0');
+      try { input.write(JSON.stringify({id,method,params,sessionId}) + '\0'); }
+      catch (err) { fail(err); }
     });
   }
   return {
-    close() { close(); input.destroy(); output.destroy(); },
+    close,
+    signal:stop.signal,
     get closed() { return closed; },
     async targets() { return (await send('Target.getTargets')).targetInfos; },
     async attach(targetId, handle) {

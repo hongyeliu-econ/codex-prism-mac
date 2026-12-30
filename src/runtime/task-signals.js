@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -164,8 +165,15 @@ function mountTaskSignals(rescan) {
     const control=approval || visibleControl(stopControl);
     const saved=drafts.get(scope);
     if(!control)ended=null;
-    if(!control && !wasBusy && !pending && !saved && !scope.querySelector(taskLiveMarker))
-      return {busy:false,phase,...details};
+    if(!control && !wasBusy && !pending && !saved){
+      // Only the active tail can start a task. The history observer already
+      // identified it in long chats. Native status can also wrap that node.
+      const tail=typeof cachedLast!=='function' && cachedLast;
+      const marker=tail && scope.contains(tail) && taskVisible(tail) ?
+        tail.closest(nativeActive) || tail.matches(taskApproval) || tail.querySelector(taskLiveMarker) :
+        scope.querySelector(taskLiveMarker);
+      if(!marker)return {busy:false,phase,...details};
+    }
     const last=refreshOnly && !tailDirty && tracking?.isConnected ? tracking :
       latestTranscript(scope,typeof cachedLast==='function'?cachedLast():cachedLast);
     tailDirty=!!tracking && last!==tracking;

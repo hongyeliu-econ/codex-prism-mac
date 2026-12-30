@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
  * Cached page handoff inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -13,6 +14,7 @@ function mountConversation() {
   let pointer = null, lastPointer = 0, skyKey = '', fieldWidth=0, fieldHeight=0;
   let driftTimer=0, driftFrame=0, lastGlyph=0, scrollingList=false;
   let holdUntil = 0, idleTimer = 0, scrolled = false, inChat = false, pickerOpen = false;
+  let timelineChanged=false;
   const settle=createScrollSettle(endScroll);
   let pendingScan = false, taskOnly = false, rimDirty = true, needsPaint = false, sleeping = false;
   let away = false, typing = false, composing = false, typeTimer = 0;
@@ -55,7 +57,8 @@ function mountConversation() {
     syncRest();
   },()=>scrolled);
   const pacer=createFramePacer();
-  const glass = mountLiquidGlass(pacer,motionHeld,(target,now)=>rim?.measuredBox(target,now));
+  const pointerFrames=createPointerFrames();
+  const glass = mountLiquidGlass(pacer,motionHeld,(target,now)=>rim?.measuredBox(target,now),pointerFrames);
   const feedback=mountTaskFeedback(()=>away);
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
@@ -155,7 +158,9 @@ function mountConversation() {
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
   const surfaces=[composerSel,titlebarSel,'[data-composer-rail]','[data-user-message-bubble]',
     '[data-app-shell-main-surface]','[data-live-response-surface]','[data-turn-transcript]'].join(',');
-  const watchFor=[surfaces,taskMarkers,taskKeyNode].join(',');
+  // A whole navigation tree can mount after a page with a known turn UUID.
+  const mainIdentity=taskKeyNode+','+taskRow;
+  const watchFor=[surfaces,taskMarkers,mainIdentity].join(',');
   const watchWithDetails=watchFor+','+taskDetails;
   const removedMarkers=[taskApproval,nativeTurn,taskTerminal].join(',');
   const removedWithDetails=removedMarkers+','+taskDetails;
@@ -185,6 +190,7 @@ function mountConversation() {
     for(const side of sides.values())setAttr(side.box,'data-codex-prism-prism-box',1);
     if (!rim) {
       rim = rimCore.createPrismRimCanvasController({
+        pointerFrames,
         isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
         motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs:pacer.gap,
         getBubbles:()=>historyWindow.bubbles() ?? [...(historyScope?.querySelectorAll('[data-user-message-bubble]')||[])].filter(taskVisible),
@@ -327,15 +333,25 @@ function mountConversation() {
   function endScroll(){
     if(!scrolled)return;
     settle.cancel();
+    // A cached pane can scroll after being hidden. Retire its known stale
+    // canvas before the first resumed paint, without another visibility read.
+    for(const [panel,side] of sides){
+      if(side.visible===false)dropSide(panel);
+      else side.controls.scrollHold(false);
+    }
     scrolled=false;
     scrollingList=false;
-    if(inChat){
+    // A plain scroll never changes turn identity. Check it once only when
+    // virtualization bypassed the normal structural checks during the hold.
+    if(timelineChanged){
+      timelineChanged=false;
       controls.turnChanged();
+    }
+    if(inChat){
       inChat=false;
       rim?.invalidateGeometry();
     }
     controls.scrollHold(false);
-    for(const side of sides.values())side.controls.scrollHold(false);
     // A picker may have closed by unmounting its entire panel. Reconcile
     // structure even when its old open flag still suppresses painting.
     if(pendingScan && pickerOpen)scheduleScan();
@@ -487,7 +503,7 @@ function mountConversation() {
     const reuse=taskOnly && (!pendingScan || scrolled) &&
       composer?.isConnected && pane?.contains(composer) && !inactiveSurface(composer) && !inSideChat(composer);
     taskOnly=false;
-    if (reuse) return syncTask(true,scrolled ? tasks.refresh(composer,pane,historyWindow.taskTurn) :
+    if (reuse) return syncTask(true,scrolled ? tasks.refresh(composer,pane,historyWindow.last() || historyWindow.taskTurn) :
       tasks.read(composer,pane,historyWindow.taskTurn()));
     const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
     const nextSides=new Map(),nextShells=new Set(),targets=new Set();
@@ -576,12 +592,12 @@ function mountConversation() {
   }
   function scheduleTask() { enqueueScan(true); }
   function scheduleScan() { enqueueScan(false); }
-  function enqueueScan(partial) {
+  function enqueueScan(partial,reconcile=true) {
     if (sleeping || disposed) return;
     // Existing task feedback can update during a scroll. A full layout
     // reconciliation still waits until the list settles.
     if (scrolled && composer?.isConnected) {
-      pendingScan=true;
+      if(reconcile)pendingScan=true;
       if(!partial)return;
     }
     if (!rescanId) {taskOnly=partial;rescanId=requestAnimationFrame(scan);}
@@ -603,7 +619,7 @@ function mountConversation() {
     if(switching && !sides.size)return;
     const details=needsTaskDetails();
     const added=details?watchWithDetails:watchFor, removed=details?removedWithDetails:removedMarkers;
-    let count = 0;
+    let count=0,selectionChanged=false;
     for (const change of changes) {
       const {target,attributeName:attr,addedNodes:add,removedNodes:drop}=change;
       if(target.id==='codex-prism-mascot-host')continue;
@@ -613,10 +629,7 @@ function mountConversation() {
       if(!attr && add.length<=1 && drop.length<=1 && add[0]?.nodeType!==1 && drop[0]?.nodeType!==1)continue;
       if(!details && (attr==='data-tool-kind' || attr==='data-test-status' || attr==='data-changed-file-count'))continue;
       if(attr?.startsWith('data-app-action-sidebar-thread-')){
-        if(attr==='data-app-action-sidebar-thread-selected' || target.matches(taskRow)){
-          controls.turnChanged();
-          if(tasks.active)scheduleTask();
-        }
+        if(attr==='data-app-action-sidebar-thread-selected' || target.matches(taskRow))selectionChanged=true;
         continue;
       }
       if(drop.length)controls.checkView();
@@ -625,10 +638,7 @@ function mountConversation() {
       if(target.closest?.(sidebarSurface)){
         // React can replace the selected row in a single DOM operation.
         // Examine each replacement locally, never the full navigation tree.
-        if(!attr && [...add,...drop].some(el=>el.nodeType===1 && inside(el,taskRow))){
-          controls.turnChanged();
-          if(tasks.active)scheduleTask();
-        }
+        if(!attr && !selectionChanged)selectionChanged=hasSelection(add) || hasSelection(drop);
         continue;
       }
       if(target.closest?.(ownDecoration) ||
@@ -664,7 +674,7 @@ function mountConversation() {
       }
       if(!attr && scrolled && composer?.isConnected && target.closest?.('[data-app-action-timeline-scroll]') &&
           !composer.contains(target) && !target.closest('[data-thread-scroll-footer]')){
-        pendingScan=rimDirty=true;
+        timelineChanged=pendingScan=rimDirty=true;
         if(config.longChat && !target.closest('[data-turn-transcript]'))historyWindow.dirty();
         if(tasks.affectsTask(change))scheduleTask();
         continue;
@@ -699,7 +709,7 @@ function mountConversation() {
         if(el.nodeType!==1 || el.matches('canvas,'+ownDecoration+',.cp-glass-light'))continue;
         if(el.matches(sideChatSurface)){scheduleScan();continue;}
         if(inside(el,added)) {
-          if(!inComposer && inside(el,taskKeyNode))controls.turnChanged();
+          if(!inComposer && inside(el,mainIdentity))controls.turnChanged();
           if(inside(el,titlebarSel))dock?.schedulePosition();
           if(config.longChat && inside(el,'[data-turn-transcript]'))historyWindow.dirty();
           if(inside(el,'[data-user-message-bubble]'))rimDirty=true;
@@ -714,7 +724,18 @@ function mountConversation() {
         }
       }
     }
+    // A single observer delivery has one final selection, regardless of
+    // how many rows were recycled. A sidebar change alone cannot move the
+    // editor. An independently scheduled layout scan still takes priority.
+    if(selectionChanged){
+      controls.turnChanged();
+      if(tasks.active)enqueueScan(true,false);
+    }
   });
+  function hasSelection(nodes){
+    for(const node of nodes)if(node.nodeType===1 && inside(node,taskRow))return true;
+    return false;
+  }
   const observe=()=>observer.observe(host, {childList:true,subtree:true,attributes:true,
     attributeFilter:['data-app-shell-active-page','aria-label','hidden','aria-hidden','inert','data-composer-placement','data-composer-rail-placement',
       'data-app-shell-workspace-layout','data-tab-id','data-work-side-chat',

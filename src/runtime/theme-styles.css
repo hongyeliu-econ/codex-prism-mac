@@ -1,3 +1,4 @@
+/* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
@@ -439,8 +440,8 @@ html[data-codex-prism-enabled="1"] #root [data-app-action-timeline-scroll][data-
 /* A visible image viewer owns the close target. Preserve the opener's
    position and the drawer itself. Closed or cached pages are inert. */
 body:has(:is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
-  [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"],
-  :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) {
+  [hidden],[inert],.hidden,.invisible,[aria-hidden="true"],[data-state="closed"],[data-state="inactive"],[data-app-shell-active-page="false"],
+  :is([hidden],[inert],.hidden,.invisible,[aria-hidden="true"],[data-state="closed"],[data-state="inactive"],[data-app-shell-active-page="false"]) *)) {
   & #codex-prism-dock-host { --cp-preview-trigger-display:none; }
   /* Share the opener's native preview check so no second viewer scan is
      needed. Leave nested dialogs and the rest of the glass stack alone. */
@@ -527,10 +528,21 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
     --cp-settings-opacity:73%;
     &[data-codex-prism-theme="light"] { --cp-settings-opacity:79%; }
     &[data-codex-prism-reading="strong"] { --cp-settings-opacity:88%; }
+    /* Share the tint only with outer tool sheets and expanded contextual
+       sidebars. Leave the iframe, inline cards and previews alone. */
+    & #root aside[data-plugin-contextual-sidebar].bg-surface:not(
+      [inert],[hidden],[data-sidebar-collapsed="true"],[role="dialog"] *,[data-turn-transcript] *,
+      [data-work-side-chat="true"] *,[data-app-shell-focus-area="right-panel"] *,[data-app-shell-tab-panel-controller="right"] *
+    ),
+    & #root [data-app-shell-main-surface] [data-mcp-extension-surface].h-full.bg-surface:not(
+      [data-turn-transcript] *,[data-mcp-app-inline-surface] *,[data-mcp-extension-surface] *,
+      [data-work-side-chat="true"] *,[data-app-shell-focus-area="right-panel"] *,[data-app-shell-tab-panel-controller="right"] *,
+      .settings-dialog *,[data-settings-panel] *,[data-profile-scroll] *,[role="dialog"] *,[role="alertdialog"] *
+    ),
+    & .settings-dialog,
     /* Standalone Profile and Profile tabs share a direct scroll child.
        The preview can be inside an inline, non-modal dialog. Leave the
        sticky header, stickers, edit pane and nested surfaces untouched. */
-    & .settings-dialog,
     & #root .relative.flex.h-full.flex-col.bg-surface:has(> [data-profile-scroll]):not(
       .settings-dialog *,[role="dialog"][aria-modal="true"] *,[role="alertdialog"] *
     ),
@@ -569,6 +581,25 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
       )
     ) {
       background:transparent!important;
+    }
+    /* A foreground tool replaces the chat. The chat's scroll fade can blur
+       controls directly under a clear title bar. Leave cached tabs alone. */
+    & #root :is([data-app-shell-main-surface],[data-app-shell-main-pane]):has(
+      [data-mcp-extension-surface].h-full.bg-surface:not(
+        [data-turn-transcript] *,[data-mcp-app-inline-surface] *,[data-mcp-extension-surface] *,
+        [data-work-side-chat="true"] *,[data-app-shell-focus-area="right-panel"] *,[data-app-shell-tab-panel-controller="right"] *,
+        .settings-dialog *,[data-settings-panel] *,[data-profile-scroll] *,[role="dialog"] *,[role="alertdialog"] *,
+        .hidden,.invisible,[hidden],[inert],[aria-hidden="true"],[data-state="inactive"],[data-app-shell-active-page="false"],
+        :is(.hidden,.invisible,[hidden],[inert],[data-state="inactive"],[data-app-shell-active-page="false"]) *,
+        [aria-hidden="true"]:not(#root,body[data-scroll-locked] [data-aria-hidden]) *
+      )
+    ) {
+      background:transparent!important;
+      html[data-codex-prism-title-style="clear"] & [data-app-shell-fade][aria-hidden="true"]:not(
+        [data-app-shell-focus-area="right-panel"] *,[data-app-shell-tab-panel-controller="right"] *
+      ) {
+        backdrop-filter:none!important;
+      }
     }
     /* A restored tab need not have a profile: ID. Clear only the backing
        of the visible Profile, independently of the Side Chat preference.
@@ -617,6 +648,17 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
     )) #root:is([aria-hidden="true"],[inert]) [data-app-shell-workspace-row]:not(:has(.settings-dialog)) {
       opacity:0!important;
     }
+  }
+}
+
+/* Keep wide plugin description tables in their own keyboard-accessible
+   scrollport. Do not clip or rescale the host's document or embedded view. */
+@media screen {
+  html[data-codex-prism-enabled="1"] #root [data-plugin-description-table][role="region"] {
+    min-inline-size:0;
+    max-inline-size:100%;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
   }
 }
 
