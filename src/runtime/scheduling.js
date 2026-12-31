@@ -1,3 +1,5 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Portal tracking inspired by XiGuaOhh / Codex Prism v0.4.9. */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Codex Prism · GPL-3.0-only
@@ -67,6 +69,60 @@ function inactiveSurface(node) {
     if (mask.id!=='root' && !(mask.hasAttribute('data-aria-hidden') && doc.body.hasAttribute('data-scroll-locked'))) return true;
   }
   return false;
+}
+
+// Native menus and dialogs can be mounted outside #root and later reused.
+// Share the conversation observer. Only inspect a newly inserted subtree,
+// never re-run a document-wide :has() when a transcript row is recycled.
+function createPortalTracker() {
+  const roles='[role="menu"],[role="dialog"]';
+  const inactive='[hidden],[inert],[aria-hidden="true"],[data-state="inactive"],[data-state="closed"],[data-app-shell-active-page="false"]';
+  const omit='[data-turn-transcript],[data-content-search-turn-key],[data-user-message-bubble],[data-app-action-sidebar-thread-id],.ProseMirror,#codex-prism-mascot-host,#codex-prism-heatmap,.cp-usage';
+  const candidates=new Set();
+  const fields=['role','aria-modal','data-state','hidden','inert','aria-hidden','data-app-shell-active-page'];
+  let enabled=false;
+  function sync(){
+    let modal=false,menu=false;
+    for(const node of candidates){
+      if(!node.isConnected || !node.matches(roles)){candidates.delete(node);continue;}
+      if(node.closest(inactive))continue;
+      if(node.getAttribute('role')==='dialog')modal ||= node.getAttribute('aria-modal')==='true';
+      else menu ||= node.dataset.state==='open';
+    }
+    setAttr(de,'data-codex-prism-modal',modal?'1':null);
+    setAttr(de,'data-codex-prism-menu',menu?'1':null);
+  }
+  function apply(on){
+    if(enabled===on)return;
+    enabled=on;
+    candidates.clear();
+    if(enabled)for(const node of doc.body.querySelectorAll(roles))candidates.add(node);
+    sync();
+  }
+  function update(records) {
+    if(!enabled)return;
+    let dirty=false;
+    for(const {target,attributeName:attr,addedNodes:add,removedNodes:drop} of records){
+      if(attr){
+        if(!fields.includes(attr))continue;
+        if(attr==='role' && target.matches(roles)){candidates.add(target);dirty=true;}
+        else if(!dirty)for(const node of candidates)if(target.contains(node)){dirty=true;break;}
+        continue;
+      }
+      if(!dirty && drop.length && candidates.size && (drop.length>1 || drop[0].nodeType===1)){
+        for(const node of candidates)if(!node.isConnected){dirty=true;break;}
+      }
+      if(!add.length || (add.length===1 && add[0].nodeType!==1))continue;
+      for(const node of add){
+        if(node.nodeType!==1 || !node.isConnected)continue;
+        if(node.matches(roles)){candidates.add(node);dirty=true;}
+        if(!node.firstElementChild || node.closest(omit))continue;
+        for(const el of node.querySelectorAll(roles)){candidates.add(el);dirty=true;}
+      }
+    }
+    if(dirty)sync();
+  }
+  return {apply,update,fields};
 }
 
 // Only Prism decorations are culled. Keep transcript nodes, selection, search,

@@ -1,3 +1,6 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Local diagnoses inspired by RMvdesi/Obsidian Prism #612. Rechecking
+ * reads the existing samples only, never a client or account endpoint. */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
  * Partial-window continuity inspired by RMvdesi/Obsidian Prism #580.
  * Only consume the host's local, opt-in quota notifications. */
@@ -6,7 +9,7 @@
  * token-to-quota conversion or sharing with another window. */
 function mountQuotaPace() {
   const minute=60000,hour=60*minute,stale=30*minute;
-  let live,box,owner,plan,refresh,windows=[],carried=-1,status='';
+  let live,box,body,checked,owner,plan,refresh,windows=[],carried=-1,status='';
   const invalidated=v=>v?.disabled===true || v?.enabled===false || v?.expired===true ||
     v?.status==='disabled' || v?.status==='expired';
   function read(raw,prior,at) {
@@ -42,13 +45,60 @@ function mountQuotaPace() {
   function clear() {
     windows=[];owner=plan=undefined;carried=-1;status='';
     clearTimeout(refresh);
-    box?.replaceChildren();
   }
-  function retire(at,disabled=false) {
+  function retire(at,reason='') {
     live.cutoff=live.since=at;
     clear();
-    if(disabled)status='disabled';
+    status=reason;
     paint();
+  }
+  // Only fixed messages derived from explicit local events. Never expose
+  // server diagnostics, an account ID, or raw authorization information.
+  function connection(msg) {
+    switch(msg.type) {
+      case 'codex-app-server-connection-changed':
+        switch(msg.state){
+          case 'connected':return 'connected';
+          case 'connecting':case 'restarting':return 'connecting';
+          case 'disconnected':return 'offline';
+          case 'error':return 'error';
+        }
+        break;
+      case 'codex-app-server-initialized':return 'initialized';
+      case 'codex-app-server-fatal-error':return 'error';
+      case 'chatgpt-auth-token-unavailable':return 'auth';
+      case 'mcp-notification':
+        if(msg.method==='account/login/completed' && msg.params?.success===false)return 'auth';
+        if(msg.method==='account/updated' && msg.params?.authMode==='apikey')return 'key';
+    }
+    return '';
+  }
+  function diagnosis() {
+    switch(status) {
+      case 'connected':return text('本机服务已连接，等待客户端报告额度。','Local service connected. Waiting for a limits report.');
+      case 'connecting':return text('本机服务正在连接，连接后需等待新读数。','Connecting to the local service. New readings will follow when reported.');
+      case 'initialized':return text('本机服务已初始化，等待新的额度通知。','Local service initialized. Waiting for a limits report.');
+      case 'offline':return text('本机服务已断开，重连后将等待新读数。','Local service disconnected. Waiting for a new report after reconnection.');
+      case 'error':return text('本机服务报告连接错误，请检查客户端状态。','The local service reported a connection error. Check the client.');
+      case 'auth':return text('客户端报告登录凭据暂不可用，请检查登录状态。','The client reported a sign-in problem. Check your sign-in status.');
+      case 'key':return text('客户端正在使用 API 密钥，可能不会提供订阅额度。','The client is using an API key. Subscription limits may be unavailable.');
+      case 'disabled':return text('客户端已停用这组额度。','The client has disabled these limits.');
+      case 'restricted':return text('客户端报告当前使用受限，未提供有效的余量。','The client reports usage limits without a valid balance.');
+      case 'expired':return text('上次读数已过期或重置，等待客户端更新。','Previous limits expired or reset. Waiting for a new report.');
+      case 'empty':return text('已收到通知，但没有可用的 Codex 额度时段。','The report has no available Codex limit periods.');
+      case 'invalid':return text('无法核实本次读数，等待下一次有效通知。','Unable to verify this reading. Waiting for a valid report.');
+      default:return text('等待本窗口收到客户端的额度更新。数据仅保留在内存中。',
+        'Waiting for Codex to report limits in this window. Samples stay in memory.');
+    }
+  }
+  function unavailable(limit,now) {
+    if(!limit.primary && !limit.secondary)return 'empty';
+    for(const row of [limit.primary,limit.secondary]){
+      if(row?.expired===true || row?.status==='expired' ||
+          (Number.isSafeInteger(row?.resetsAt) && row.resetsAt>0 && row.resetsAt*1000<=now))return 'expired';
+      if(invalidated(row))return 'disabled';
+    }
+    return 'invalid';
   }
   // Rolling snapshots can omit either period or explicitly send null. A
   // missing period is never a new observation. Reuse the exact old sample,
@@ -64,9 +114,10 @@ function mountQuotaPace() {
     const rolling=native && owner==null && samePlan;
     // Direct percentages cannot assert that a spend restriction has lifted.
     // Do not carry old readings or fit a forecast across such an event.
-    const state=restricted?'restricted':id==null && !(native && known)?'unbound':'';
+    let state=restricted?'restricted':id==null && !(native && known)?'unbound':'';
     const prior=!state && !status && (sameAccount || rolling) ? windows : [];
     const next=[read(limit.primary,prior[0],at),read(limit.secondary,prior[1],at)];
+    if(!restricted && !next[0] && !next[1])state=unavailable(limit,now);
     let keep=-1;
     if(prior.length && !!next[0]!==!!next[1]) {
       const i=next[0]?0:1,other=1-i,previous=prior[other],fresh=next[i],base=prior[i];
@@ -102,28 +153,41 @@ function mountQuotaPace() {
     if(e.source!==win || e.origin!==win.location.origin || (msg.hostId!=null && msg.hostId!=='local'))return;
     const now=Date.now(),at=msg.receivedAtMs??now,params=msg.params;
     if(!Number.isSafeInteger(at) || at>now || at<live.since || (report && now-at>minute))return;
-    if(!report)return retire(at);
+    if(!report){
+      // A visibility snapshot of the current local connection is not a
+      // reconnect and must not reset an active forecast or its deadline.
+      const reason=msg.hostId==='local'?connection(msg):'';
+      if(msg.isSnapshot===true && reason==='connected' && windows.some(Boolean))return;
+      return retire(at,reason);
+    }
     if(msg.hostId!=='local' || (msg.receivedAtMs!=null && at<=live.cutoff))return;
     const mapped=params?.rateLimitsByLimitId,limit=mapped==null?params?.rateLimits:mapped.codex;
     // A new account can first report only other products. Retire the previous
     // balance and advance the replay cutoff even without a Codex bucket.
     const id=params?.accountId??limit?.accountId??undefined;
     if(id!=null && (typeof id!=='string' || !id.length || id.length>256 || id.trim()!==id ||
-       (limit?.accountId!=null && id!==limit.accountId)))return retire(at);
+       (limit?.accountId!=null && id!==limit.accountId)))return retire(at,'invalid');
     const codex=limit && (limit.limitId==='codex' || (limit.limitId==null && (mapped!=null || limit.limitName==='codex')));
     // The legacy single-bucket view may have two null names. Accept only
     // a complete, unaliased native shape here, and never join its samples.
     const single=limit && mapped==null && !Object.hasOwn(params,'accountId') && !Object.hasOwn(limit,'accountId');
     const unnamed=single && limit.limitId===null && limit.limitName===null && limit.normalModelSlug===null &&
       Object.hasOwn(limit,'planType') && Object.hasOwn(limit,'primary') && Object.hasOwn(limit,'secondary');
-    if(mapped && Object.hasOwn(mapped,'codex') && !codex)return retire(at);
-    if(!codex && !unnamed && id==null)return;
-    live.since=at;
-    if(!codex && !unnamed) {
-      if(id!==owner)return retire(at);
+    if(mapped && Object.hasOwn(mapped,'codex') && !codex)return retire(at,'invalid');
+    if(!codex && !unnamed && id==null){
+      if(!windows.some(Boolean) && (!status || status==='connected' || status==='initialized') &&
+         (mapped!=null || params?.rateLimits===null)){
+        live.since=at;
+        status='empty';paint();
+      }
       return;
     }
-    if(invalidated(limit))return retire(at,true);
+    live.since=at;
+    if(!codex && !unnamed) {
+      if(id!==owner)return retire(at,'empty');
+      return;
+    }
+    if(invalidated(limit))return retire(at,limit.expired===true || limit.status==='expired'?'expired':'disabled');
     const restricted=params.ordinaryUsageAllowed===false || limit.spendControlReached===true ||
       (typeof limit.rateLimitReachedType==='string' && !!limit.rateLimitReachedType);
     merge(limit,id,at,now,single && codex && limit.normalModelSlug==null,restricted);
@@ -131,15 +195,15 @@ function mountQuotaPace() {
   function paint(mounting=false) {
     clearTimeout(refresh);
     const now=Date.now();
-    let due=Infinity;
+    let due=Infinity,expired=false;
     for(let i=0;i<windows.length;i++) {
       const row=windows[i];
       if(row && row.expires>now && row.samples.at(-1).at<=now)due=Math.min(due,row.expires);
-      else windows[i]=null;
+      else if(row){windows[i]=null;expired=true;}
     }
     if(!Number.isFinite(due)){
       owner=plan=undefined;
-      if(status!=='disabled')status='';
+      if(expired)status='expired';
     }
     // Wake once on expiry, never once per second. Reopening the Dock
     // rebuilds the panel from memory, so a hidden panel need not be drawn.
@@ -147,10 +211,11 @@ function mountQuotaPace() {
     if(visible) {
       const title=el('div','cp-quota-line',el('strong','',text('Codex 额度','Codex limits')));
       const rows=windows.filter(Boolean);
-      box.replaceChildren(title);
-      if(!rows.length)box.append(note(status==='disabled'?text('客户端已停用这组额度，或额度已过期。','These limits have been disabled or expired.'):
-        text('等待本窗口收到客户端的额度更新。数据仅保留在内存中。',
-          'Waiting for Codex to report limits in this window. Samples stay in memory.')));
+      box.dataset.quotaState=status || (rows.length?'current':'waiting');
+      body.replaceChildren(title);
+      const hint=text('仅限本窗口，不联网','This window only · no requests');
+      if(checked.textContent!==hint)checked.textContent=hint;
+      if(!rows.length)body.append(note(diagnosis()));
       else {
         const locale=text('zh-CN','en-US');
         const date=new Intl.DateTimeFormat(locale,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -177,7 +242,7 @@ function mountQuotaPace() {
           }
           const details=el('div','cp-quota-row',label,meter,periodEnd);
           const trend=pace(row);
-          if(status || used>=100){box.append(details);continue;}
+          if(status || used>=100){body.append(details);continue;}
           if(trend && trend.eta>now) {
             const {rate,elapsed,eta}=trend;
             const span=Math.round(elapsed/minute);
@@ -196,15 +261,15 @@ function mountQuotaPace() {
             pending.setAttribute('aria-description',pending.title);
             details.append(pending);
           }
-          box.append(details);
+          body.append(details);
         }
         const info=status==='restricted'?text('客户端报告当前使用受限，仅显示本次读数。','The client reports usage limits. Showing current readings only.'):
           status==='unbound'?text('无法确认连续读数的归属，仅显示本次数据。','Unable to match reports. Showing current readings only.'):
           text('按近期消耗速度估算，不含额外点数。','Estimates use recent rates and exclude extra credits.');
-        box.append(note(info+text('各档读数保留至重置，最长 30 分钟。暂停或清空即丢弃。',
+        body.append(note(info+text('各档读数保留至重置，最长 30 分钟。暂停或清空即丢弃。',
           ' Each reading expires at reset or after 30 minutes. Pause or clear to discard.')));
       }
-    } else if(box)box.replaceChildren();
+    } else if(body)body.replaceChildren();
     if(Number.isFinite(due))refresh=setTimeout(paint,Math.max(1,due-now));
   }
   return {
@@ -213,7 +278,7 @@ function mountQuotaPace() {
       live={since:Date.now(),cutoff:0,signal};
       const stop=()=>{
         if(live?.signal!==signal)return;
-        live=null;clear();box?.remove();box=null;
+        live=null;clear();body?.replaceChildren();box?.remove();box=body=checked=null;
       };
       signal.addEventListener('abort',stop,{once:true});
       win.addEventListener('message',receive,{signal});
@@ -221,7 +286,24 @@ function mountQuotaPace() {
     },
     panel() {
       if(!live || !config.enabled)return null;
-      box=el('div','cp-quota');
+      // Keep the action outside the replaceable content to preserve focus.
+      // Re-evaluate timestamps after sleep without pretending to fetch data.
+      const label=text('本地复查','Recheck locally');
+      const review=button('chip cp-quota-review',label,()=>{
+        if(!live || !config.enabled || disposed || !review.isConnected || !box?.contains(review))return;
+        paint();
+        const time=new Intl.DateTimeFormat(text('zh-CN','en-US'),{
+          hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+        }).format(Date.now());
+        checked.textContent=text('已于 '+time+' 本地复查','Checked locally at '+time);
+      },icon('reload',13),label);
+      review.title=text('重新核对本窗口的读数与有效期，不请求账户数据。',
+        'Check the current readings and expiry in this window without requesting account data.');
+      review.setAttribute('aria-description',review.title);
+      checked=el('span','cp-quota-checked');
+      checked.setAttribute('role','status');
+      body=el('div','cp-quota-content');
+      box=el('div','cp-quota',body,el('div','cp-quota-actions',checked,review));
       paint(true);
       return box;
     },

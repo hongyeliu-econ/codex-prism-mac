@@ -1,10 +1,13 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
-.cp-quota {
+.cp-quota,.cp-quota-content {
   display:grid;
   min-width:0;
   grid-template-columns:minmax(0,1fr);
   gap:8px;
+}
+.cp-quota {
   padding:10px 12px;
   border-radius:var(--radius-control);
   background:var(--recessed);
@@ -24,6 +27,9 @@
 .cp-quota-line {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--ink-primary);}
 .cp-quota-times {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;justify-content:space-between;}
 .cp-quota-asof,.cp-quota-last {font-size:11.5px;color:var(--ink-secondary);}
+.cp-quota-actions {display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;}
+.cp-quota-checked {font-size:11.5px;color:var(--ink-secondary);}
+.cp-quota-review.chip {gap:5px;padding:5px 8px;min-height:26px;color:var(--ink-primary);font-size:11.5px;}
 .cp-quota-last {font-weight:550;}
 .cp-quota-meter {height:4px;margin:2px 0;border-radius:4px;background:var(--hairline-strong);}
 .cp-quota-meter i {display:block;height:100%;border-radius:inherit;background:var(--accent);}

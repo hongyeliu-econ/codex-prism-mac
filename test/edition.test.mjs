@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -36,6 +37,8 @@ test('upstream notices and license remain intact',()=>{
   assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R8.*2026-12-28/);
   assert.equal(published('NOTICE',16531),'3221ae85fcce9f01c3c364cdef5ff927c36d563312eb038d645142ab07dfccf6');
   assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R9.*2026-12-30/);
+  assert.equal(published('NOTICE',17758),'79c823d400f17f0375c53c3e662d534a193f7e22df984ec75ecbaa0bf9f89c25');
+  assert.match(fs.readFileSync(path.join(root,'NOTICE'),'utf8'),/R10.*2026-12-31/);
 });
 
 test('no donation asset or payment component in the app or an update',()=>{
@@ -46,8 +49,8 @@ test('no donation asset or payment component in the app or an update',()=>{
   assert.equal(UI_PARTS.length,30);
   const raw=file=>fs.readFileSync(path.join(root,'src/runtime',file),'utf8');
   const extras={
-    'composer-controls.js':['usage-calendar.js','quota.js','model-usage.js'],
-    'composer-controls.css':['usage-calendar.css','model-usage.css'],
+    'composer-controls.js':['usage-calendar.js','quota.js','model-usage.js','locate.js'],
+    'composer-controls.css':['usage-calendar.css','model-usage.css','locate.css'],
     'dock-views.js':['view-tuning.js','pet-gallery.js'],
     'dock.css':['dock-tuning.css','pet-gallery.css','quota.css'],
     'theme-styles.css':['typography.css','surface-polish.css'],
@@ -132,6 +135,13 @@ test('a checkout missing any or all feature modules fails before publishing a pa
     fs.writeFileSync(name,'');
     const truncated=await import(compiler+'?models-'+ext);
     assert.throws(()=>truncated.readUpdateFiles(),/Incomplete model usage sources/);
+    fs.writeFileSync(name,original);
+  }
+  for (const ext of ['js','css']) {
+    const name=file('locate.'+ext), original=fs.readFileSync(name);
+    fs.writeFileSync(name,'');
+    const truncated=await import(compiler+'?locate-'+ext);
+    assert.throws(()=>truncated.readUpdateFiles(),/Incomplete locator sources/);
     fs.writeFileSync(name,original);
   }
   fs.writeFileSync(file('quota.js'),'');

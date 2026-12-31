@@ -1,8 +1,9 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 */
-let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, heat, styleEl;
+let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, heat, locator, styleEl;
 let thumbs = Object.create(null);
 const lifetime = new AbortController();
 const reducedQuery = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -13,10 +14,22 @@ const setAttr = (el, name, val) => {
   if (val == null) el.removeAttribute(name);
   else if (el.getAttribute(name) !== String(val)) el.setAttribute(name, String(val));
 };
-const explicitHostTheme = () => ['light','dark'].includes(de.dataset.theme);
-const mode = () => config.themeMode !== 'auto' ? config.themeMode :
-  explicitHostTheme() ? de.dataset.theme : darkQuery.matches ? 'dark' : 'light';
-const palette = () => mode() === 'dark' ? config.darkPalette : config.lightPreset;
+// Resolve the host once per change, not on every frame of a glint or ripple.
+// Native colors always come from the actual host, including after restoring
+// a config with a pinned mode and an inherited palette. Never edit data-theme.
+let activeMode, activePalette;
+function syncTheme() {
+  const root=de.dataset.theme;
+  const host=root==='dark' || root==='light' ? root : darkQuery.matches ? 'dark' : 'light';
+  const chosen=config.themeMode==='auto' ? host : config.themeMode;
+  const skin=chosen==='dark' ? config.darkPalette : config.lightPreset;
+  const next=skin==='host' ? host : chosen;
+  if(activeMode===next && activePalette===skin)return false;
+  activeMode=next;activePalette=skin;
+  return true;
+}
+const mode = () => activeMode;
+const palette = () => activePalette;
 const spectrum = () => config.accent !== 'follow' ? config.accent :
   ['warm', 'alabaster'].includes(palette()) ? 'warm' : 'default';
 const motion = () => config.enabled && !reducedQuery.matches && de.dataset.reducedMotion !== 'true' ? config.motionLevel : 'off';
@@ -52,6 +65,7 @@ function viewPreferences() {
   // Keep the switches independent so concurrent changes in two windows
   // cannot overwrite each other. An absent key always gives R6 behaviour.
   const features={
+    hideLocate:'codex-prism:hide-locate-v1',
     hideNativeRing:'codex-prism:hide-native-ring-v1',
     portraitFit:'codex-prism:portrait-fit-v1',
     threadDrift:'codex-prism:thread-drift-v1',
@@ -73,6 +87,7 @@ function viewPreferences() {
     if(name==='portraitFit')paper?.syncPortrait();
     if(name==='threadDrift')effects?.syncDrift();
     if(name==='hideNativeRing')effects?.syncControls();
+    if(name==='hideLocate')locator?.apply();
     dock?.apply();
   }
   function readMotion() {
@@ -265,6 +280,7 @@ function viewPreferences() {
     if((syncUsage || syncView) && dock)applyAll();
   });
   return {receive,save,reset,contrast,sideBackground,setContinuousMotion,feature,
+    get hideLocate(){return choices.hideLocate;},
     get hideNativeRing(){return choices.hideNativeRing;},get portraitFit(){return choices.portraitFit;},
     get threadDrift(){return choices.threadDrift;},
     get continuousMotion(){return continuousMotion;},get reading(){return reading;},get sideChat(){return sideChat;}};
@@ -293,6 +309,7 @@ function patchConfig(patch, save = true) {
 
 function applyAll(refreshDock = true) {
   if (disposed) return;
+  syncTheme();
   syncUsagePreferences();
   const on = config.enabled;
   const attrs = {
@@ -318,6 +335,7 @@ function applyAll(refreshDock = true) {
   caret.apply();
   heat?.apply();
   effects.apply();
+  locator?.apply();
   if (refreshDock) dock.apply();
 }
 
@@ -325,7 +343,7 @@ function dispose() {
   if (disposed) return;
   disposed = true;
   lifetime.abort();
-  for (const object of [dock, effects, heat, mascot, caret, colors, paper]) {
+  for (const object of [locator, dock, effects, heat, mascot, caret, colors, paper]) {
     try { object?.destroy(); } catch (error) { console.warn('Prism cleanup', error.name); }
   }
   styleEl?.remove();
@@ -347,6 +365,7 @@ function boot() {
   de = doc.documentElement;
   if (disposed || excluded() || !doc.getElementById('root')) return dispose();
   try {
+    syncTheme();
     styleEl = doc.createElement('style');
     styleEl.id = 'codex-prism-styles';
     styleEl.textContent = STYLE_CSS;
@@ -360,7 +379,13 @@ function boot() {
     if(typeof mountTokenCalendar==='function')heat=mountTokenCalendar();
     effects = mountConversation();
     dock = mountPrismDock();
-    const hostChanges = new MutationObserver(() => excluded() ? dispose() : applyAll());
+    if(typeof mountLocate==='function')locator=mountLocate();
+    // The host reasserts data-theme on unrelated appearance edits. A
+    // duplicate notification must not remeasure the chat or rebuild a menu.
+    const hostChanges = new MutationObserver(records => {
+      if(excluded())return dispose();
+      if(records.some(r=>r.attributeName!=='data-theme') || syncTheme())applyAll();
+    });
     hostChanges.observe(de, { attributes: true, attributeFilter: ['data-theme', 'lang', 'data-codex-window-type', 'data-reduced-motion'] });
     const styleChanges = new MutationObserver(() => {
       if (!disposed && !styleEl.isConnected) doc.head.append(styleEl);
@@ -368,9 +393,7 @@ function boot() {
     styleChanges.observe(doc.head, { childList: true });
     lifetime.signal.addEventListener('abort', () => { hostChanges.disconnect(); styleChanges.disconnect(); });
     listen(reducedQuery, 'change', applyAll);
-    listen(darkQuery,'change',()=>{
-      if(config.themeMode==='auto' && !explicitHostTheme())applyAll();
-    });
+    listen(darkQuery,'change',()=>{if(syncTheme())applyAll();});
     win.__codexPrismApplyHostState = (next, includesMedia) => {
       if (disposed || !next) return false;
       const { _revision, _thumbs, ...settings } = next;

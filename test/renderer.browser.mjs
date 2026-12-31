@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -105,7 +106,7 @@ for (const language of ['zh-CN','en']) test('System preserves visible attributio
     assert.equal(await link.evaluate(a=>a.matches(':focus') && a.clientWidth>0),true);
   }
   const dock=page.locator('#prism-panel');
-  assert.match(await dock.innerText(),/Codex Prism R9/);
+  assert.match(await dock.innerText(),/Codex Prism R10/);
   if (ACTIVE_PROJECT) {
     const releases=dock.locator('.update-card a');
     assert.equal(await releases.getAttribute('href'),'https://github.com/'+ACTIVE_PROJECT+'/releases');
@@ -2997,7 +2998,7 @@ test('full installs explain why only in the checking dock and allow reopening wi
   await report('checking');
   await report('incompatible');
   assert.match(await dialog.innerText(),/无法替换启动器/);
-  assert.match(await dialog.innerText(),/Codex-Prism-R9-macOS-arm64.zip/);
+  assert.match(await dialog.innerText(),/Codex-Prism-R10-macOS-arm64.zip/);
   assert.match(await dialog.innerText(),/⌘Q/);
   assert.doesNotMatch(await dialog.innerText(),/麦克风/);
   const link=dialog.getByRole('link',{name:'打开发布页'});

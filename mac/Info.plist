@@ -4,15 +4,16 @@
 <!-- Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE -->
 <!-- Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE -->
 <!-- Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE -->
+<!-- Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE -->
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Codex Prism</string>
-<key>CFBundleDisplayName</key><string>Codex Prism R9</string>
+<key>CFBundleDisplayName</key><string>Codex Prism R10</string>
 <key>CFBundleExecutable</key><string>PrismLauncher</string>
 <key>CFBundleIconFile</key><string>Prism.icns</string>
 <key>CFBundleIdentifier</key><string>local.codexprism.mac.launcher</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.12</string>
-<key>CFBundleVersion</key><string>12.9</string>
+<key>CFBundleShortVersionString</key><string>0.3.13</string>
+<key>CFBundleVersion</key><string>13.10</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>从 Codex Prism 启动的 ChatGPT 需要使用麦克风，以便在你开启语音对话或听写时接收语音。</string>

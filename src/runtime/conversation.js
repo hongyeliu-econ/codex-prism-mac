@@ -1,3 +1,5 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Portal and scroll handling adapted from XiGuaOhh / Codex Prism v0.4.9. */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
  * Cached page handoff inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
@@ -60,6 +62,7 @@ function mountConversation() {
   const pointerFrames=createPointerFrames();
   const glass = mountLiquidGlass(pacer,motionHeld,(target,now)=>rim?.measuredBox(target,now),pointerFrames);
   const feedback=mountTaskFeedback(()=>away);
+  const portals=createPortalTracker();
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
     rimDirty=true;
@@ -146,10 +149,7 @@ function mountConversation() {
       if(moving() && de.hasAttribute('data-codex-prism-glass')){
         if(!side.light?.isConnected || side.light.parentElement!==box){
           box.querySelectorAll(':scope > .cp-glass-light').forEach(node=>node.remove());
-          const light=doc.createElement('i');
-          light.className='cp-glass-light';
-          light.setAttribute('aria-hidden','true');
-          box.append(side.light=light);
+          box.append(side.light=createGlassLight());
         }
       }else if(side.light){glass.forgetSide(side);side.light.remove();side.light=null;}
     }
@@ -162,7 +162,7 @@ function mountConversation() {
   const mainIdentity=taskKeyNode+','+taskRow;
   const watchFor=[surfaces,taskMarkers,mainIdentity].join(',');
   const watchWithDetails=watchFor+','+taskDetails;
-  const removedMarkers=[taskApproval,nativeTurn,taskTerminal].join(',');
+  const removedMarkers=[taskApproval,taskRequestMarkers,nativeTurn,taskTerminal].join(',');
   const removedWithDetails=removedMarkers+','+taskDetails;
   const inside=(node,selector)=>node.matches(selector) || !!(node.firstElementChild && node.querySelector(selector));
   const ownDecoration='#codex-prism-heatmap,#codex-prism-mascot-host,.cp-atmosphere,.cp-smooth-caret,.cp-usage';
@@ -383,8 +383,9 @@ function mountConversation() {
     settle.extend();
   }
   function scroll(ev) {
-    if(!config.enabled || disposed || sleeping || doc.hidden ||
-       (config.performanceMode && !config.freezeOnScroll && !preferences.continuousMotion))return;
+    // Defer virtualized rows even in lightweight mode. The video engine
+    // independently honors freezeOnScroll and the continuous-motion switch.
+    if(!config.enabled || disposed || sleeping || doc.hidden)return;
     const node=ev.target;
     if(!node?.nodeType || (node.nodeType===1 && inactiveSurface(node)))return;
     if(ev.type==='wheel' && (ev.ctrlKey || (!ev.deltaX && !ev.deltaY)))return;
@@ -605,10 +606,11 @@ function mountConversation() {
   }
   const observer = new MutationObserver(changes => {
     if (disposed || !config.enabled) return;
+    portals.update(changes);
     // Cached tabs can commit visibility, scroll and editor changes separately.
     // Reconcile the final page once. Bypass the scroll hold for the handoff,
     // without disturbing independent, already mounted right-hand tabs.
-    if(!switching && changes.some(c=>c.attributeName==='data-app-shell-active-page' && !c.target.closest(rightSurface))){
+    if(!switching && changes.some(c=>c.attributeName==='data-app-shell-active-page' && host.contains(c.target) && !c.target.closest(rightSurface))){
       switching=true;
       taskOnly=false;
       controls.turnChanged();
@@ -619,9 +621,10 @@ function mountConversation() {
     if(switching && !sides.size)return;
     const details=needsTaskDetails();
     const added=details?watchWithDetails:watchFor, removed=details?removedWithDetails:removedMarkers;
-    let count=0,selectionChanged=false;
+    let count=0,selectionChanged=false,checkedRemoved=false;
     for (const change of changes) {
       const {target,attributeName:attr,addedNodes:add,removedNodes:drop}=change;
+      if(attr==='role' || attr==='aria-modal' || attr==='data-state' || !host.contains(target))continue;
       if(target.id==='codex-prism-mascot-host')continue;
       if(switching && !target.closest(rightSurface))continue;
       // A simple text replacement cannot insert new controls. Dedicated
@@ -632,7 +635,13 @@ function mountConversation() {
         if(attr==='data-app-action-sidebar-thread-selected' || target.matches(taskRow))selectionChanged=true;
         continue;
       }
-      if(drop.length)controls.checkView();
+      // A batch can recycle many turns. Test detached references once
+      // against the final DOM, even if an earlier removal was unrelated.
+      if(!checkedRemoved && drop.length){
+        checkedRemoved=true;
+        controls.checkView();
+        if(tasks.lostControl)scheduleTask();
+      }
       // The host keeps inactive pages and virtualized lists in the tree.
       // Never traverse them for foreground turn metrics or presentation.
       if(target.closest?.(sidebarSurface)){
@@ -685,7 +694,7 @@ function mountConversation() {
           if(inside(target,taskKeyNode))controls.turnChanged();
           if(config.longChat && inside(target,'[data-turn-transcript]'))historyWindow.dirty();
           if((composer && target.contains(composer)) || inside(target,composerSel+','+sideChatSurface))scheduleScan();
-          else if(inside(target,nativeTurn+','+taskApprovalNode+','+taskControls+',[data-turn-transcript]'))scheduleTask();
+          else if(inside(target,nativeTurn+','+taskApprovalNode+','+taskRequestMarkers+','+taskControls+',[data-turn-transcript]'))scheduleTask();
           continue;
         }
         if(attr==='data-content-search-turn-key' || attr==='data-turn-id')controls.turnChanged();
@@ -713,7 +722,7 @@ function mountConversation() {
           if(inside(el,titlebarSel))dock?.schedulePosition();
           if(config.longChat && inside(el,'[data-turn-transcript]'))historyWindow.dirty();
           if(inside(el,'[data-user-message-bubble]'))rimDirty=true;
-          if(!inside(el,surfaces) || (scrolled && (inComposer || tasks.affectsTask(change))))scheduleTask();
+          if(!inside(el,surfaces) || (scrolled && (inComposer || el.closest(taskRequestScope) || tasks.affectsTask(change))))scheduleTask();
           else scheduleScan();
         }
         if(moving() && !config.reduceCodexMotion && !paused() && streaming && count<4 && el.matches(liveBlock) && pane?.contains(el) &&
@@ -731,20 +740,33 @@ function mountConversation() {
       controls.turnChanged();
       if(tasks.active)enqueueScan(true,false);
     }
+    if(selectionChanged || switching)for(const side of sides.values())side.controls.mainChanged();
   });
   function hasSelection(nodes){
     for(const node of nodes)if(node.nodeType===1 && inside(node,taskRow))return true;
     return false;
   }
-  const observe=()=>observer.observe(host, {childList:true,subtree:true,attributes:true,
+  let observedRoot=null;
+  function observe(enabled){
+    const overlays=enabled && (config.mascot.enabled || config.taskIsland);
+    const root=overlays ? doc.body : enabled ? host : null;
+    if(observedRoot===root)return;
+    observedRoot=root;
+    observer.disconnect();
+    portals.apply(overlays);
+    if(!root)return;
+    historyWindow.dirty();
+    if(overlays)observer.observe(doc.body,{childList:true,subtree:true,attributeFilter:portals.fields});
+    observer.observe(host, {childList:true,subtree:true,attributes:true,
     attributeFilter:['data-app-shell-active-page','aria-label','hidden','aria-hidden','inert','data-composer-placement','data-composer-rail-placement',
       'data-app-shell-workspace-layout','data-tab-id','data-work-side-chat',
       'data-stop-response','data-turn-status','data-final-response','data-turn-error',
       'data-response-error','data-tool-kind','data-test-status','data-changed-file-count','data-talvt-turn-state',
       'data-codex-approval-surface','data-approval-pending','data-approval-request','data-approval-prompt',
+      'data-request-input-submit','data-composer-request-card','data-question-open',
       'data-content-search-turn-key','data-turn-id','data-app-action-sidebar-thread-selected',
       'data-app-action-sidebar-thread-id','data-app-action-sidebar-thread-host-id']});
-  observe();
+  }
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
     if(scrolled && (ev.target.closest?.(sidebarSurface) || composer?.contains(ev.target))){
@@ -797,7 +819,7 @@ function mountConversation() {
   function release() {
     cancelAnimationFrame(rescanId);rescanId=0;
     endTyping(); clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
-    resize.disconnect();observed.clear();observer.disconnect();
+    resize.disconnect();observed.clear();observe(false);
     sideVisibility.disconnect();shells.clear();
     for(const anim of active)anim.cancel();
     if(sleeping && !disposed)feedback.suspend();else feedback.clear();
@@ -822,7 +844,8 @@ function mountConversation() {
       }
       return;
     }
-    if(sleeping){sleeping=false;observe();caret.apply();}
+    if(sleeping){sleeping=false;caret.apply();}
+    observe(config.enabled);
     cancelAnimationFrame(rescanId);taskOnly=false;pacer.reset();rimDirty=true;scan();
   }
   listen(doc,'visibilitychange',()=>{

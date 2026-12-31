@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -14,6 +15,7 @@ const paths = {
   close:'M6 6l12 12m0-12L6 18', pin:'M8 3h8l-1 7 3 3v2H6v-2l3-3-1-7Zm4 12v6', check:'m5 12 4.2 4.2L19 6.5',
   add:'M12 4v16M4 12h16', heart:'M20 5c-2.5-2.5-6.2-1.6-8 1-1.8-2.6-5.5-3.5-8-1-5.4 5.4 1 10 8 16 7-6 13.4-10.6 8-16Z',
   copy:'M9 9h12v12H9zM15 6V3H3v12h3',
+  locate:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 1v5m0 12v5M1 12h5m12 0h5M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   upload:'M5 15v4q0 1 1 1h12q1 0 1-1v-4M12 16V4m-5 5 5-5 5 5',
   undo:'M4 10h10a6 6 0 0 1 0 12M9 5 4 10l5 5', play:'M7 4v16l13-8Z', arrow:'m9 6 6 6-6 6',
   moon:'M20 14A8 8 0 0 1 10 4a8.5 8.5 0 1 0 10 10Z',
@@ -701,8 +703,8 @@ function creditsCard() {
       credit(text('桌面版','Desktop port'),'XiGuaOhh/codex-prism','XiGuaOhh / Codex Prism'),
       credit(text('原作','Original'),'RMvdesi/obsidian-prism','RMvdesi / Obsidian Prism')),
     note('© 2026 RMvdesi · 0DNANCY · AG Pulse · LLYSH-HANNARI · yiheng8023 · chimney'),
-    note(text('R9 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
-      'R9 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
+    note(text('R10 是独立修改版，与 OpenAI 及上游作者无隶属关系。可按 GPLv3 再分发，无担保。',
+      'R10 is an independent fork, unaffiliated with OpenAI or upstream authors. Redistributable under GPLv3 only, without warranty.')),
     note(text('许可和完整署名见源码根目录或应用包内 Contents/Resources/Prism 中的文件。',
       'See these files in the source root or Contents/Resources/Prism inside the app.')),
     el('code','source','LICENSE · NOTICE · THIRD_PARTY_NOTICES.md'));
@@ -712,6 +714,7 @@ function creditsCard() {
 function systemView(ui) {
   const title=text('启用 Codex Prism','Enable Codex Prism');
   const lang=text('界面语言','Language');
+  const showLocate=text('显示侧栏定位按钮','Show sidebar locator');
   return [
     card(line(title,focusKey(prismSwitch(title),'system/enabled')),
       line(lang,segments(lang,[['auto',text('自动','Auto')],['zh-CN','中文'],['en','EN']],config.language,v=>patchConfig({language:v}),'','language')),
@@ -719,9 +722,16 @@ function systemView(ui) {
     card(heading(text('入口位置','Button position'),
       button('chip',text('恢复入口位置','Reset button position'),ui.resetTrigger,icon('undo',13),text('回到标题栏','Reset'))),
       note(text('拖动棱镜图标即可移位，按 Esc 取消。聚焦图标后可用方向键微调，按住 ⇧ 每次移动 10 像素。','Drag the prism to move it. Esc cancels. With the button focused, use arrow keys to move by 1 px or hold ⇧ for 10 px.'))),
-    card(heading('Codex Prism R9',el('span','metric','v'+UI_VERSION)),
-      note(text('macOS 独立修改版 · 2026-12-30','Independent macOS fork · 2026-12-30')),
-      (['0.3.8','0.3.9','0.3.10','0.3.11'].includes(UI_VERSION) || !heat) && note(text('R9 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R9。','R9 interface loaded. When tasks finish, quit with ⌘Q and reopen Codex Prism to load all R9 components.')),
+    ...(locator && config.enabled ? [card(
+      heading(text('定位当前对话或项目','Find chat or project'),
+        focusKey(button('chip',text('在侧栏定位','Find in sidebar'),ui.locate,icon('locate',14),text('定位','Locate')),'system/locate')),
+      line(showLocate,focusKey(toggle(showLocate,!preferences.hideLocate,
+        value=>preferences.feature('hideLocate',!value)),'system/showLocate')),
+      note(text('隐藏侧栏按钮后，仍可在这里定位。','You can locate the current item here even when the button is hidden.'))
+    )] : []),
+    card(heading('Codex Prism R10',el('span','metric','v'+UI_VERSION)),
+      note(text('macOS 独立修改版 · 2026-12-31','Independent macOS fork · 2026-12-31')),
+      (['0.3.8','0.3.9','0.3.10','0.3.11','0.3.12'].includes(UI_VERSION) || !heat) && note(text('R10 界面已加载。任务结束后按 ⌘Q 完全退出，再打开 Codex Prism 以启用完整的 R10。','R10 interface loaded. When tasks finish, quit with ⌘Q and reopen Codex Prism to load all R10 components.')),
       !catalogs.releaseProject && note(text('当前使用随包界面。升级时，请退出客户端，再用新版替换应用。','Bundled interface. To upgrade, quit the client and replace the app with a newer build.')),
       note(text('要恢复原界面，退出后从官方图标启动。','Quit and reopen from the official app icon to run without Prism.')),
       el('code','source',text('界面标识 ','UI build ')+VERSION)),

@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
  * Model and effort grouping inspired by RMvdesi/obsidian-prism #574. */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
@@ -381,6 +382,14 @@ function mountTokenCalendar() {
     }
     if(!s.busy){s.busy=true;queueMicrotask(()=>drain(s));}
   }
+  const validId=k=>typeof k==='string' && /^[\w.:-]{1,160}$/.test(k);
+  // Nested agent and side-chat envelopes may repeat identifiers. Never join
+  // mismatched envelopes through a shared parent, session or bare turn ID.
+  function consistent(part,host,scope,turn) {
+    return !part || ((part.hostId==null || part.hostId===host) &&
+      (part.threadId==null || (validId(part.threadId) && taskThread(host,part.threadId)===scope)) &&
+      (part.turnId==null || part.turnId===turn));
+  }
   function report(e) {
     const s=session,msg=e.data;
     if(!s || !active() || e.source!==win || e.origin!==win.location.origin ||
@@ -393,14 +402,23 @@ function mountTokenCalendar() {
     const initial=method==='thread/started';
     const threadId=initial?params.thread?.id:params.threadId;
     const host=msg.hostId??'local',id=kind==='settings'?null:turnId??turn?.id;
-    const validId=k=>typeof k==='string' && /^[\w.:-]{1,160}$/.test(k);
     if(!validId(host) || !validId(threadId) ||
        ((start || id!=null || (kind && kind!=='settings')) && !validId(id)))return;
-    const at=Date.now();
+    const scope=taskThread(host,threadId);
+    if(!scope || (turn?.id!=null && turn.id!==id) ||
+       !consistent(params,host,scope,id) || !consistent(turn,host,scope,id) ||
+       !consistent(tokenUsage,host,scope,id) || !consistent(params.threadSettings,host,scope,id) ||
+       !consistent(params.thread,host,scope,id) ||
+       (params.thread?.id!=null && taskThread(host,params.thread.id)!==scope))return;
+    // Preserve local token dates and sampling intervals. For delayed settings
+    // and reroutes, an explicit receipt time keeps an old notification from
+    // replacing a newer per-turn or per-thread binding after wake.
+    const now=Date.now(),at=kind && msg.receivedAtMs!=null?msg.receivedAtMs:now;
+    if(kind && (!valid(at) || at<s.since || at>now))return;
     if(kind){
       const source=initial?params.thread:kind==='settings'?params.threadSettings:
         kind==='reroute'?{model:params.toModel}:params;
-      const thread=JSON.stringify([host,taskThread(host,threadId)]);
+      const thread=JSON.stringify([host,scope]);
       enqueue(s,thread,id,{kind,at,code:models.identify(source)||0});
       return;
     }
@@ -417,7 +435,7 @@ function mountTokenCalendar() {
     const total=counts(tokenUsage?.total),last=counts(tokenUsage?.last);
     if(!start && !total)return;
     // Both host and thread may themselves contain colons.
-    const thread=JSON.stringify([host,taskThread(host,threadId)]);
+    const thread=JSON.stringify([host,scope]);
     const code=models?.identify(start?turn:tokenUsage)??models?.identify(params);
     enqueue(s,thread,id,{start,opened,at,total,last,cache:cached(tokenUsage?.total),recent:cached(tokenUsage?.last),code});
   }

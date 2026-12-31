@@ -1,3 +1,6 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Durable and fork identity handling adapted from jjj-n #27 and
+ * XiGuaOhh/codex-prism v0.4.10. */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
  * Fork isolation and question layout inspired by jjj-n, Codex Prism #26 and #25. */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
@@ -23,6 +26,18 @@ let sideUsageSerial=0, sideUsageHistory=new WeakMap();
 // Keep track of the real nodes, not attributes that cloneNode also copies.
 // Restrict cleanup to host replacements, opt-outs and teardown.
 const mountedUsage=new WeakSet();
+// A rowless main window can share a turn UUID with a live Side Chat.
+// Compare only mounted tab IDs, without scanning the timeline on each tick.
+const sideUsageTabs=new Set();
+function inSideUsageTab(thread){
+  for(const node of sideUsageTabs){
+    const tab=node.dataset.tabId;
+    if(!tab || !node.isConnected)continue;
+    if(tab==='sidechat:'+thread || (thread.startsWith('local:') &&
+        (tab==='sidechat:'+thread.slice(6) || tab==='sidechat:work:'+thread.slice(6))))return true;
+  }
+  return false;
+}
 // A changed digit should not trigger a child-list change and a new lookup
 // of the composer, its task or its attachments. Also used by the calendar.
 function usageText(field,value){
@@ -55,6 +70,7 @@ function clearUsageClones(root){
 // and suspended views retain their own immutable snapshot for comparison.
 let usageFlags=null, usageOff={cache:0,speed:0,context:0};
 function syncUsagePreferences(){
+  if(!trackChildren())childThreads.clear();
   const next={cache:!!(config.enabled && config.cacheHitRate),speed:!!(config.enabled && config.outputTps),
     context:!!(config.enabled && config.contextCapsule)};
   const stopped=Object.keys(next).filter(name=>usageFlags?.[name] && !next[name]);
@@ -70,7 +86,7 @@ function syncUsagePreferences(){
 // transcripts or request session history. No timer, network, or host writes.
 function mountUsageCapsule(schedule,isHeld,sideRoot) {
   let box, bar, fields, listener=false, flags='', sample=null, view=null, displayed=null;
-  let renderMeter=null, relayed=null;
+  let renderMeter=null, relayed=null, registeredTab;
   const panelId=sideRoot?'codex-prism-side-cache-details-'+(++sideUsageSerial):'codex-prism-cache-details';
   const size=new ResizeObserver(schedule), watched=new Set();
   function watchControls(nodes){
@@ -96,8 +112,13 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   const tabId=()=>sideRoot?.closest(tabPanel)?.dataset.tabId||'';
   const inScope=node=>sideRoot?node.closest(sideChatSurface)===sideRoot:!inSideChat(node) && !node.closest(tabPanel);
   const inactiveSide='[inert],.invisible,.hidden,[data-state="inactive"]';
-  const validTurn=node=>node.isConnected && taskKey(node) && inScope(node) && !inactiveSurface(node) &&
-    !(sideRoot && node.closest(inactiveSide));
+  const validTurn=node=>{
+    if(!node.isConnected || !taskKey(node) || !inScope(node) || inactiveSurface(node) ||
+        (sideRoot && node.closest(inactiveSide)))return false;
+    // Embedded transcripts may contain a different agent's last turn.
+    const parent=node.parentElement?.closest(taskKeyNode);
+    return !parent || !inScope(parent);
+  };
   // A local Side Chat tab contains the conversation ID. A Work tab instead
   // carries a client-side ID, which can differ from the reported thread.
   // Neither panel is allowed to use a selection from the main sidebar.
@@ -107,7 +128,24 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     const split=work?-1:raw.lastIndexOf(':');
     const id=raw.slice(split+1);
     const host=split>0?raw.slice(0,split):work?'':'local';
-    return {work,id,host};
+    // An unmatched Work alias may rely on a visible UUID, but a report for
+    // the known main selection must never establish its first binding.
+    return {work,id,host,main:'',stale:work};
+  }
+  // A reused Work tab can outlive a main conversation switch. Recheck the
+  // main exclusion once, without re-reading the side transcript. If the row
+  // disappears mid-switch, keep excluding its last confirmed owner.
+  function mainSelection(side){
+    if(side.stale){
+      side.main=rowThread(selectedTaskRow(box)) || side.main;
+      side.stale=false;
+    }
+    return side.main;
+  }
+  function mainChanged(){
+    if(!view?.side?.work || view.side.stale)return;
+    view.side.stale=true;
+    if(listener && (sample || displayed))schedule();
   }
   const identity=new MutationObserver(records=>{
     if(!sideRoot || records.some(({target})=>target===view?.node ||
@@ -169,25 +207,40 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     const stable=!!thread && taskUUID(thread.slice(thread.lastIndexOf(':')+1));
     return view={page,node,key,row,thread,host,stable,uuid:taskUUID(key),tab,side};
   }
+  function forTurn(entry,v){
+    if(!entry || entry.tab!==v.tab)return null;
+    if(entry.turn===v.key)return entry;
+    if(entry.early?.turn===v.key)return entry.early;
+    return entry.nextTurn===v.key?entry:null;
+  }
   function accepts(v,thread,turn,host){
     if(!v || (v.host && v.host!==host))return false;
     if(v.key && v.key!==turn)return false;
     if(v.side){
       const same=v.side.id && taskThread(host,v.side.id)===thread;
+      if(!same && (isChildThread(thread) || mainSelection(v.side)===thread))return false;
       // Without a visible UUID require an exact tab identity, including host.
       // An unkeyed Work composer alone is never proof of conversation scope.
       if(!v.uuid)return !v.side.masked && !!same && host===(v.host||'local');
       if(!v.side.work && !same)return false;
-    }else if(!v.key)return v.thread===thread;
-    // A fork can reuse its parent's turn UUID and DOM node. A stable
-    // selection owns the reading, even before its first report arrives.
-    if(v.stable)return v.thread===thread;
+    }else{
+      // A stable selection owns the shared turn even before its first
+      // report. Only consult sibling panels for weaker identities.
+      if(v.stable || !v.key || isChildThread(thread) || inSideUsageTab(thread))return v.thread===thread;
+    }
     if(!v.uuid){
       if(v.thread)return v.thread===thread;
       // A detached short key can supply a first sample. Subsequent reports
       // must agree until a different node or a selected row establishes scope.
       return !sample || sample.node!==v.node || sample.turn!==turn ||
         (sample.thread===thread && sample.host===host);
+    }
+    if(!v.thread && !v.side){
+      // An unmounted sidebar is not permission to keep showing the most
+      // recent report when two threads share the same transcript UUID.
+      for(const entry of history.values())if(entry.thread!==thread &&
+          forTurn(entry,v) && !isChildThread(entry.thread) && !inSideUsageTab(entry.thread))return false;
+      return true;
     }
     // A short sidebar ID can lag the transcript. Honor a previously
     // matched row, otherwise keep the first binding until the row catches up.
@@ -197,15 +250,15 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   }
   function retained(v){
     if(!v?.uuid)return null;
-    const matches=data=>data && data.tab===v.tab && (data.turn===v.key || data.nextTurn===v.key);
-    if(v.thread){
-      const data=history.get(v.thread);
-      return matches(data)?data:null;
-    }
+    if(v.thread)return forTurn(history.get(v.thread),v);
     // Detached windows have no row. Require an unambiguous UUID match.
     let found=null;
-    for(const data of history.values()){
-      if(!matches(data))continue;
+    for(const entry of history.values()){
+      const data=forTurn(entry,v);
+      if(!data)continue;
+      if(!v.side && inSideUsageTab(data.thread))continue;
+      if(isChildThread(data.thread) && !(v.side?.id && taskThread(data.host,v.side.id)===data.thread))continue;
+      if(v.side?.work && mainSelection(v.side)===data.thread)continue;
       if(found || data.awaitingRow)return null;
       found=data;
     }
@@ -330,19 +383,23 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
   }
   function onUsage(event){
     const msg=event.data;
-    if(msg?.type!=='mcp-notification' || (msg.method!=='thread/tokenUsage/updated' && msg.method!=='turn/started'))return;
+    if(msg?.type!=='mcp-notification' || (msg.method!=='thread/tokenUsage/updated' && msg.method!=='turn/started' && msg.method!=='thread/started'))return;
     if(event.source!==win || event.origin!==win.location.origin || doc.hidden ||
        !box?.isConnected || disposed || !config.enabled)return;
+    if(msg.method==='thread/started'){
+      if(isChildThread(displayed?.thread))schedule();
+      return;
+    }
     const {threadId,turnId,turn,tokenUsage}=msg.params||{};
     const host=msg.hostId??'local', key=turnId || turn?.id;
     if(typeof host!=='string' || !/^[\w.:-]{1,160}$/.test(host) || typeof threadId!=='string')return;
     if(sideRoot && (!sideRoot.isConnected || !inScope(box) || inactiveSurface(box) ||
         sideRoot.closest(inactiveSide)))return;
-    const id=threadId.startsWith(host+':')?threadId.slice(host.length+1):threadId;
+    const thread=taskThread(host,threadId),id=thread.slice(host.length+1);
     if(typeof key!=='string' || !/^[\w-]{1,100}$/.test(key) ||
         !/^[\w-]{1,100}$/.test(id) && !(sideRoot && /^local-chatgpt:[\w-]{1,100}$/.test(id)))return;
     const slot=box, binding=generation;
-    const data={host,thread:taskThread(host,id),key,tab:tabId(),started:msg.method==='turn/started',
+    const data={host,thread,key,tab:tabId(),started:msg.method==='turn/started',
       at:performance.now(),received:usageOff};
     if(!data.started){
       // Session counts are inclusive. Context is estimated from one request.
@@ -399,10 +456,10 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
        (view.node && !validTurn(view.node))))invalidate();
     const v=view||locate();
     const visible=accepts(v,thread,key,host);
-    // A report can precede the sidebar update. Keep a same-host, same-turn
-    // snapshot under its own ID only, never the active clock or a newer turn.
-    if(!visible && !(v?.uuid && v.thread && v.host===host && v.thread!==thread && v.key===key &&
-       (!saved || saved.turn===key || saved.nextTurn===key)))return;
+    // An early report for this turn can precede selection, including after
+    // a host switch. Keep it under its own ID, never the active clock.
+    if(!visible && !(v?.uuid && !v.side && v.key===key && v.thread!==thread &&
+        !isChildThread(thread) && !inSideUsageTab(thread)))return;
     if(!v.uuid)context=null;
     const prev=visible && sample?.turn===key && sample.thread===thread && sample.tab===tab && sample.page===v.page &&
       sample.node===v.node && (v.uuid || sample.row===v.row) ? sample : null;
@@ -414,14 +471,18 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
       // Bursts during reconnect are not meaningful timing samples.
       if(total>prev.total && elapsed>=250)speed=(total-prev.total)*1000/elapsed;
     }
-    const prior=v.uuid && saved?.tab===tab && (saved.turn===key || saved.nextTurn===key)?saved:null;
+    const prior=v.uuid?forTurn(saved,v):null;
     const data={thread,host,tab,turn:key,session:session??prior?.session??null,
       request:request??prior?.request??null,context:context??prior?.context??null,speed:speed??prior?.speed??null};
     if(saved?.turn===key && saved.tab===tab && saved.nextTurn && saved.nextTurn!==key)data.nextTurn=saved.nextTurn;
+    if(saved?.turn===key && saved.early && saved.tab===tab)data.early=saved.early;
     if(!visible){
       data.awaitingRow=true;
-      remember(data);
-      return;
+      // A dropped turn/started can leave a different confirmed turn in the
+      // cache. Retain only one additional numeric snapshot per thread.
+      if(saved && prior!==saved)saved.early=data;
+      else remember(data);
+      return !v.thread;
     }
     if(v.uuid || (!taskUUID(saved?.turn) && v.thread && (session?.rate!=null || request?.rate!=null || speed!=null)))
       remember(data);
@@ -469,10 +530,16 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     if(doc.hidden)reset();
     else schedule();
   }
-  function release(){
-    if(listener)win.removeEventListener('message',onUsage);
+  function unlisten(){
+    if(!listener)return;
+    win.removeEventListener('message',onUsage);
     doc.removeEventListener('visibilitychange',visibility);
-    listener=answering=false;
+    listener=false;
+  }
+  function release(){
+    unlisten();
+    if(registeredTab){sideUsageTabs.delete(registeredTab);registeredTab=null;}
+    answering=false;
     questions.disconnect();anchorParent=null;
     if(disposed || !config.enabled){
       history.clear();
@@ -501,7 +568,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     const forgetCache=!config.cacheHitRate || revisions.cache!==usageOff.cache;
     const forgetContext=!config.contextCapsule || revisions.context!==usageOff.context;
     if(forgetSpeed || forgetCache || forgetContext){
-      for(const data of [...history.values(),sample]){
+      for(const row of [...history.values(),sample])for(const data of [row,row?.early]){
         if(!data)continue;
         if(forgetSpeed)data.total=data.speed=null;
         if(forgetCache)data.session=data.request=null;
@@ -510,15 +577,19 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     }
     revisions=usageOff;
     if(!box)return;
+    // The task clock also needs these exclusions with all counters off.
+    if(sideRoot && !registeredTab){
+      registeredTab=sideRoot.closest(tabPanel);
+      if(registeredTab)sideUsageTabs.add(registeredTab);
+    }
     if(sideRoot && needed)sideUsageHistory.set(sideRoot,{history,revisions});
     if(needed!==listener){
-      listener=needed;
       if(needed){
+        listener=true;
         win.addEventListener('message',onUsage);
         doc.addEventListener('visibilitychange',visibility);
       }else{
-        win.removeEventListener('message',onUsage);
-        doc.removeEventListener('visibilitychange',visibility);
+        unlisten();
         reset();
       }
     }
@@ -642,7 +713,7 @@ function mountUsageCapsule(schedule,isHeld,sideRoot) {
     setAttr(bar,'data-cp-stats',crowded?'collapsed':inline?'inline':'row');
     updateDetails();
   }
-  return {apply,render,release,reading,invalidate,checkView};
+  return {apply,render,release,reading,invalidate,checkView,mainChanged};
 }
 
 function mountComposerControls(onPicker,sideRoot=null) {
@@ -879,5 +950,6 @@ function mountComposerControls(onPicker,sideRoot=null) {
     if(config.performanceMode && !held)schedule();
     else {if(frame)cancelAnimationFrame(frame);update();}
   }
-  return {apply,scrollHold,destroy:release,turnChanged:usageBar.invalidate,checkView:usageBar.checkView};
+  return {apply,scrollHold,destroy:release,turnChanged:usageBar.invalidate,checkView:usageBar.checkView,
+    mainChanged:usageBar.mainChanged};
 }

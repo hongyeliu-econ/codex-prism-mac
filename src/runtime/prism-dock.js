@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -162,6 +163,7 @@ function mountPrismDock() {
     filter:'all',busy:false,toast,hide,ask,installHelp,refresh:()=>render(true),
     update:{phase:'idle',current:UI_VERSION,bytes:0},requestUpdate,
     resetTrigger:()=>{trigger.reset();toast(text('入口已回到标题栏','Button returned to the title bar.'));},
+    locate:()=>{setOpen(false);locator?.locate();},
     pick:()=>upload.click(),
     loading() {
       ui.busy=true;
@@ -227,6 +229,7 @@ function mountPrismDock() {
       top:Math.round(top),height:Math.round(height)},overlay ? cap : null,left);
     host.style.setProperty('--dock-titlebar-inset',Math.round(top+height)+'px');
     syncDockSpace(r);
+    locator?.sync();
   }
   function schedulePosition() {
     if (!positionId && !disposed) positionId=requestAnimationFrame(syncPosition);
@@ -337,7 +340,7 @@ function mountPrismDock() {
       text('当前版本无法通过界面热更新安装。热更新只能更换界面，无法替换启动器或后台程序。',
         'This release needs a full install. Live updates can only replace the interface, not the launcher or service.');
     const steps=el('ol','install-steps',
-      el('li','',text('在发布页下载并解压 Codex-Prism-R9-macOS-arm64.zip。','Download and unzip Codex-Prism-R9-macOS-arm64.zip from Releases.')),
+      el('li','',text('在发布页下载并解压 Codex-Prism-R10-macOS-arm64.zip。','Download and unzip Codex-Prism-R10-macOS-arm64.zip from Releases.')),
       el('li','',text('保存工作，按 ⌘Q 完全退出 ChatGPT / Codex。','Save your work and quit ChatGPT / Codex with ⌘Q.')),
       el('li','',text('用新版替换原来的 Codex Prism.app，再从它启动。','Replace the old Codex Prism.app and relaunch it.')));
     const link=el('a','chip primary',text('打开发布页','Open release page'));
@@ -436,7 +439,7 @@ function mountPrismDock() {
     if (config.hiddenTabs.includes(activeTab)) activeTab='system';
     force=force || deferredRender;
     clearEdit();
-    const current=JSON.stringify([activeTab,config,mode(),preferences.reading,preferences.sideChat,preferences.continuousMotion,
+    const current=JSON.stringify([activeTab,config,mode(),preferences.reading,preferences.sideChat,preferences.continuousMotion,preferences.hideLocate,
       activeTab==='appearance' || activeTab==='motion' ? tuning : null,
       preferences.hideNativeRing,preferences.portraitFit,preferences.threadDrift,heat?.prefs,de.lang,motion(),ui.busy,ui.filter]);
     if (!force && current===lastRender) return;
@@ -561,6 +564,7 @@ function mountPrismDock() {
   });
   syncPosition();
   return {
+    get activeTitlebar(){return titlebar;},
     apply, updateState, toast, schedulePosition, resetTrigger:trigger.reset, offline:()=>mediaError('offline'),mediaError,
     synced(media) {
       if (media && ui.busy) {

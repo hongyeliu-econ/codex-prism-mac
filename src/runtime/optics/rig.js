@@ -1,3 +1,5 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Scroll target compatibility adapted from XiGuaOhh / Codex Prism v0.4.9. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R6 · Modified 2026-12-26 · GPL-3.0-only · See NOTICE */
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
@@ -3458,7 +3460,17 @@ const mascotRig = (function (G) {
       setOptA(hostEl, 'data-cp-mascot-sb-yield', sbYield, '1');
       if (sbYield) releaseAllDrags();
     };
-    const isPtOverScrollBottom = (x, y) => {
+    const scrollButton = '[data-scroll-to-bottom],[data-thread-scroll-to-bottom],button[class~="group/scroll-to-bottom"]';
+    const overButton = (b,x,y) => {
+      if (b.closest?.('[hidden],[inert],[aria-hidden="true"],[data-app-shell-active-page="false"]')) return false;
+      try {
+        const br = b.getBoundingClientRect?.();
+        if (!br || br.width <= 1 || br.height <= 1 || x < br.left - 4 || x > br.right + 4 || y < br.top - 4 || y > br.bottom + 4) return false;
+        const cs = win?.getComputedStyle?.(b);
+        return !cs || !(cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || parseFloat(cs.opacity) <= .05);
+      } catch { return false; }
+    };
+    const isPtOverScrollBottom = (x, y, target) => {
       if (disposed || !hostEl || !isFin(x) || !isFin(y)) return false;
       if (!sbYield && isFn(hostEl.getBoundingClientRect)) {
         try {
@@ -3467,17 +3479,10 @@ const mascotRig = (function (G) {
         } catch {}
       }
       const scope = hostEl.closest?.('[data-app-shell-active-page="true"],[data-app-shell-main-surface]') || doc;
-      const btns = scope?.querySelectorAll?.('[data-scroll-to-bottom], [data-thread-scroll-to-bottom]');
-      if (!btns?.length) return false;
-      for (const b of btns) {
-        if (!b || b.hidden || b.getAttribute?.('aria-hidden') === 'true') continue;
-        try {
-          const cs = win?.getComputedStyle?.(b);
-          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || (isFin(parseFloat(cs.opacity)) && parseFloat(cs.opacity) <= 0.05))) continue;
-          const br = b.getBoundingClientRect?.();
-          if (br && br.width > 1 && br.height > 1 && x >= br.left - 4 && x <= br.right + 4 && y >= br.top - 4 && y <= br.bottom + 4) return true;
-        } catch {}
-      }
+      // Once the actor yields, native pointer events identify the button
+      // directly. Only a covered control needs a search behind the actor.
+      if (target) return scope.contains(target) && overButton(target,x,y);
+      for (const b of scope.querySelectorAll(scrollButton)) if (overButton(b,x,y)) return true;
       return false;
     };
     let dragRafPending = false, dragRafId = 0, typeRaf = 0;
@@ -4147,10 +4152,10 @@ const mascotRig = (function (G) {
     const onSbPointer = (evt) => {
       // Only an actor, a mini, or the scroll button can compete for a hit.
       // Always recheck pointer-down and the exit from an existing yield.
-      if (evt.type==='pointermove' && !sbYield && !hostEl.contains(evt.target) &&
-          !evt.target?.closest?.('[data-scroll-to-bottom],[data-thread-scroll-to-bottom]')) return;
+      const button=evt.target?.closest?.(scrollButton);
+      if (evt.type==='pointermove' && !sbYield && !hostEl.contains(evt.target) && !button) return;
       if (!disposed) setSbYield(!evt.target?.closest?.('[data-sidebar-navigation-root],[data-app-action-sidebar-scroll]') &&
-        isPtOverScrollBottom(evt.clientX, evt.clientY));
+        isPtOverScrollBottom(evt.clientX, evt.clientY,button));
     };
     const clearSbYield = () => { if (!disposed) setSbYield(false); };
     regEvs(doc, [['pointermove', onSbPointer, { passive: true }], ['pointerdown', onSbPointer, { passive: true }], ['pointerleave', clearSbYield, { passive: true }]]);

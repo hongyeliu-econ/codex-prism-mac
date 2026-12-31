@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Added 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Keep the frosted surface and tint behind a modal or a native photo zoom.
@@ -60,7 +61,7 @@ html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] {
         --cp-action:linear-gradient(175deg,#fff4,transparent 48%,#10162b12),
           linear-gradient(105deg,var(--cp-action-end),var(--cp-tint) 76%);
       }
-      & [data-locked="true"] [class^="Track-"] {
+      & [data-locked="true"] [class^="Track-"]:not([data-model-picker-power-slider-orbit-field] *) {
         background:repeating-linear-gradient(135deg,var(--cp-line) 0 1px,transparent 1px 5px)!important;
       }
     }

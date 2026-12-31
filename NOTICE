@@ -295,3 +295,27 @@ R9 contributors modified the launcher and local I/O, lifecycle cleanup,
 conversation and usage tracking, pointer effects, window styling, scheduling,
 renderer assembly, packaging, tests and documentation. The local build retains
 this fork's update channel, signing policy and original artwork.
+
+================================================================================
+Codex Prism R10 for macOS · local build v0.3.13 · 2026-12-31 · GPL-3.0-only
+================================================================================
+
+R10 is an independent modification of R9. All prior credits, licenses and
+third-party notices remain in effect. Thanks to XiGuaOhh and contributors
+for the Codex desktop layout, task, usage, scrolling and picker changes,
+and to jjj-n for documenting and fixing Persistent thread IDs.
+https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.9
+https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.10
+https://github.com/XiGuaOhh/codex-prism/pull/27
+
+The navigation feature draws on the idea proposed by zjp007 for Obsidian
+Prism. Theme synchronization, quota diagnostics and agent isolation were
+inspired by the work of RMvdesi and the Obsidian Prism community.
+https://github.com/RMvdesi/obsidian-prism/pull/616
+https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.1.7-beta.4
+https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.1.7-beta.5
+
+R10 contributors adapted those ideas for the macOS client and modified the
+renderer, local preferences, pointer effects, task and usage indicators,
+quota panel, packaging, documentation and offline tests. This build keeps
+the existing update channel, public verification key and artwork.

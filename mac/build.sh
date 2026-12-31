@@ -1,4 +1,5 @@
 #!/bin/bash
+# Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
 # Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE
 # Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
 # Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE
@@ -33,6 +34,6 @@ plutil -extract NSBonjourServices xml1 -expect array -o /dev/null "$plist"
 }
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$build/Codex-Prism-R9-macOS-arm64.zip"
-mv "$build/Codex-Prism-R9-macOS-arm64.zip" outputs/
+ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$build/Codex-Prism-R10-macOS-arm64.zip"
+mv "$build/Codex-Prism-R10-macOS-arm64.zip" outputs/
 echo "$app"

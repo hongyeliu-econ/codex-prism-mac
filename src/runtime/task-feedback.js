@@ -1,3 +1,6 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE
+ * Safe titlebar gaps adapted from XiGuaOhh v0.4.9 for the draggable Mac trigger. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE
  * Clock and layout work inspired by Codex Prism #24, stone1524 and XiGuaOhh. */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -11,6 +14,9 @@ const taskNow=()=>performance.timeOrigin+performance.now();
 function mountTaskClocks(isActive,onChange){
   const records=new Map();
   let nodes,channel,provisional,lastScope;
+  // Reuse the mounted tab registry. Both Side Chat and worker timestamps
+  // need an exact thread selection, even with a shared turn UUID.
+  const isolated=scope=>scope && (isChildThread(scope) || inSideUsageTab(scope));
   const valid=id=>typeof id==='string' && /^[\w-]{1,100}$/.test(id);
   const validScope=id=>typeof id==='string' && /^[\w.:-]{1,256}$/.test(id);
   const fingerprint=id=>typeof id==='string' && /^[a-f0-9]{32}$/.test(id);
@@ -24,7 +30,8 @@ function mountTaskClocks(isActive,onChange){
     return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('');
   }
   function send(record,ask){
-    if(!channel || !record.token || (!record.group && uniqueTurn(record.id)!==record))return;
+    if(!channel || !record.token || isolated(record.scope) ||
+       (!record.group && uniqueTurn(record.id)!==record))return;
     try{channel.postMessage({turn:record.token,group:record.group,at:record.at,reported:record.reported,ask});}
     catch{ /* An unavailable channel only disables synchronization. */ }
   }
@@ -41,7 +48,7 @@ function mountTaskClocks(isActive,onChange){
         typeof data.reported!=='boolean' || (data.group!=='' && !fingerprint(data.group)))return;
     let match;
     for(const item of records.values()){
-      if(item.token!==data.turn)continue;
+      if(item.token!==data.turn || isolated(item.scope))continue;
       if(!item.group && uniqueTurn(item.id)!==item)continue;
       // A detached conversation can lack a sidebar. Only a unique UUID
       // can bridge that gap. Never merge two known, different threads.
@@ -59,14 +66,14 @@ function mountTaskClocks(isActive,onChange){
   }
   async function connect(record){
     try{
-      if(!win.BroadcastChannel || !win.crypto?.subtle)return;
+      if(!win.BroadcastChannel || !win.crypto?.subtle || isolated(record.scope))return;
       if(!channel){
         channel=new win.BroadcastChannel('codex-prism:task-clock-v1:'+instance);
         channel.onmessage=receive;
       }
       const key=record.key;
       const [turn,group]=await Promise.all([token('turn:'+record.id),record.scope?token('thread:'+record.scope):'']);
-      if(!enabled() || records.get(key)!==record)return;
+      if(!enabled() || records.get(key)!==record || isolated(record.scope))return;
       // A detached view may already have inherited a peer clock when its
       // own host reports the start. Join those records only after verifying
       // that both windows identified the same owner.
@@ -90,7 +97,7 @@ function mountTaskClocks(isActive,onChange){
   function uniqueTurn(id){
     if(!taskUUID(id))return;
     let match;
-    for(const item of records.values())if(item.id===id){
+    for(const item of records.values())if(item.id===id && !isolated(item.scope)){
       if(match)return;
       match=item;
     }
@@ -112,7 +119,7 @@ function mountTaskClocks(isActive,onChange){
     const key=scope+'/'+id;
     let record=records.get(key);
     if(!record){
-      const match=uniqueTurn(id);
+      const match=!isolated(scope) && uniqueTurn(id);
       // Never relabel an unowned clock that already learned a peer's owner.
       // Reconnect with the new scope and let the peer verify the fingerprint.
       if(match && (!scope || (!match.scope && !match.group) ||
@@ -171,11 +178,13 @@ function mountTaskClocks(isActive,onChange){
     const scope=validScope(thread)?thread:'';
     const rowLag=!!scope && scope===lastScope && (!previous || previous.id!==id) && saved?.id!==id;
     lastScope=scope;
-    if(saved && saved.id===id && records.get(saved.key)===saved && (saved.scope===scope || (!scope && saved===previous) ||
+    if(saved && saved.id===id && records.get(saved.key)===saved && (saved.scope===scope ||
+        (!scope && saved===previous && !isolated(saved.scope)) ||
         (taskUUID(id) && (!scope || scope===saved.laggingRow) && uniqueTurn(id)===saved)))return saved;
     // The Stop button can appear before its transcript. Carry that provisional
     // start into the first identifiable turn, never into a different one.
-    const at=previous && !previous.id && previous.scope===scope?previous.at:taskNow();
+    const detached=saved?.id===id && saved?.observedAt && (!scope || scope===saved.laggingRow) && isolated(saved.scope);
+    const at=detached?saved.observedAt:previous && !previous.id && previous.scope===scope?previous.at:taskNow();
     if(!valid(id)){
       const view=taskPage(box,box.closest('main')||box);
       if(!turn && previous?.scope===scope)return previous;
@@ -214,6 +223,7 @@ function mountTaskClocks(isActive,onChange){
       record.rowRef=new WeakRef(row);
     }
     record.seen=true;
+    record.observedAt??=at;
     nodes.set(turn,record);
     return record;
   }
@@ -230,7 +240,38 @@ function mountTaskClocks(isActive,onChange){
 function mountTaskFeedback(away=()=>false) {
   let box,pane,bar,chip,label,clock,meta,glyph,beam,flowAnim,enter,expiry,clockTimer;
   let live={phase:'idle'}, demo, started=0, stamp='', lastPhase='idle', placed=false;
-  const size=new ResizeObserver(position);
+  const size=new ResizeObserver(entries=>{
+    if(!bar && entries.some(e=>e.target.matches(header) && e.contentRect.width && taskVisible(e.target)))watchHeader();
+    position();
+  });
+  const headControls='button,a,input,h1,[role="button"],[role="tab"],[role="menubar"],[data-tab-id]';
+  const header='[data-app-shell-titlebar]';
+  const menu=':is([data-app-shell-application-menu-bar],.h-toolbar-sm,[class~="h-(--app-shell-application-menu-height)"]):has(> [role="menubar"])';
+  let menuRow,trigger,placeFrame=0;
+  const controls=new Map();
+  function reposition(){
+    if(chip && !placeFrame)placeFrame=requestAnimationFrame(position);
+  }
+  // Bind to the two chrome rows and the floating trigger only while the
+  // island exists. Never watch text replacements in the transcript.
+  const chromeChanges=new MutationObserver(changes=>{
+    if(!chip)return;
+    for(const change of changes){
+      if(change.type==='attributes'){
+        if(change.attributeName==='role' || change.attributeName==='data-tab-id' ||
+           (change.target===bar && !taskVisible(bar)) ||
+           (change.target!==bar && change.target.matches(header)))return watchHeader();
+        reposition();
+        continue;
+      }
+      for(const n of [...change.addedNodes,...change.removedNodes]){
+        if(n.nodeType!==1)continue;
+        if(n===bar || n===menuRow || n.matches(header+','+menu) ||
+          ((bar?.contains(change.target) || menuRow?.contains(change.target)) &&
+            (n.matches(headControls) || n.querySelector(headControls))))return watchHeader();
+      }
+    }
+  });
   // A first send can replace the home composer with a new thread composer.
   // Remember only its timing. A confirmed running state still gates the effect.
   let intent=-Infinity,timing,view,finishedAt=0;
@@ -242,6 +283,13 @@ function mountTaskFeedback(away=()=>false) {
   const isActive=record=>record===timing && live.phase==='working';
   const clocks=mountTaskClocks(isActive,record=>{
     if(!demo && isActive(record))setStart(record.at);
+  });
+  // A thread/started notification can follow its turn/started. Revoke a
+  // provisional match immediately, preserving the original visual start.
+  mountChildThreads(scope=>{
+    if(timing?.scope!==scope || !isActive(timing) || !live.turn)return;
+    timing=clocks.resolve(box,live.turn,timing);
+    if(!demo)setStart(timing.at);
   });
   listen(doc,'keydown',e=>{
     if(e.key==='Enter' && !e.shiftKey && !e.isComposing && box?.contains(e.target))intent=performance.now();
@@ -280,52 +328,93 @@ function mountTaskFeedback(away=()=>false) {
     const animation=flowAnim;
     animation.onfinish=()=>{if(animation===flowAnim)stopFlow();};
   }
+  function releaseHeader(){
+    size.disconnect();chromeChanges.disconnect();controls.clear();
+    cancelAnimationFrame(placeFrame);placeFrame=0;
+    menuRow=bar=trigger=null;
+  }
   function watchHeader(){
-    if(bar)size.unobserve(bar);
-    const bars=Array.from(doc.querySelectorAll('[data-app-shell-titlebar]')).filter(taskVisible);
+    releaseHeader();
+    if(!chip || !pane?.isConnected)return;
+    const frame=pane.closest('[data-app-shell-frame]') || doc;
+    const candidates=Array.from(frame.querySelectorAll(header));
+    const bars=candidates.filter(taskVisible);
     bar=bars.length===1 ? bars[0] : bars.find(n=>n.offsetWidth);
-    if(bar)size.observe(bar);
+    // A cached titlebar can return by toggling hidden with no insertion.
+    for(const n of candidates)if(n!==bar){
+      size.observe(n);
+      chromeChanges.observe(n,{attributeFilter:['hidden','aria-hidden']});
+    }
+    menuRow=frame.querySelector(':scope > '+menu);
+    trigger=doc.getElementById('codex-prism-dock-host');
+    if(trigger)chromeChanges.observe(trigger,{attributeFilter:['style','data-trigger-moving']});
+    if(frame!==doc)chromeChanges.observe(frame,{childList:true});
+    if(bar?.parentElement && bar.parentElement!==frame)chromeChanges.observe(bar.parentElement,{childList:true});
+    size.observe(pane);
+    for(const row of [bar,menuRow])if(row && !controls.has(row)){
+      const list=Array.from(row.querySelectorAll(headControls));
+      controls.set(row,list);
+      size.observe(row);
+      for(const n of list)size.observe(n);
+      chromeChanges.observe(row,{subtree:true,childList:true,
+        attributeFilter:['role','data-tab-id','hidden','aria-hidden','style','class']});
+    }
   }
   function position(){
+    cancelAnimationFrame(placeFrame);placeFrame=0;
     if(!chip || !pane?.isConnected)return;
-    if(!bar?.isConnected || !taskVisible(bar))watchHeader();
-    const r=pane.getBoundingClientRect();
-    const top=bar?.getBoundingClientRect();
-    // The island lives under body. Host rectangles are viewport pixels
-    // while fixed offsets and max-width use the island's local CSS pixels.
+    if((bar && (!bar.isConnected || !taskVisible(bar))) || menuRow?.isConnected===false)watchHeader();
+    const r=pane.getBoundingClientRect(),center=(r.left+r.right)/2;
     const zoom=chip.currentCSSZoom || 1;
-    let x=r.left+r.width/2, y=r.top+22*zoom, space=r.width-26*zoom;
-    if(top?.width && top.height>=31*zoom){
-      // Keep a clear gap on either side of the header's live controls.
-      let left=Math.max(top.left,r.left)+10*zoom,right=Math.min(top.right,r.right)-10*zoom;
-      for(const node of bar.querySelectorAll('button,a,input,h1,[role="button"]')){
-        const rect=node.getBoundingClientRect();
-        if(!rect.width||rect.bottom<=top.top||rect.top>=top.bottom)continue;
-        if(rect.left+rect.width/2<x)left=Math.max(left,rect.right+8*zoom);
-        else right=Math.min(right,rect.left-8*zoom);
+    const dockRect=trigger?.getBoundingClientRect();
+    function gap(row){
+      const b=row?.getBoundingClientRect();
+      if(!b?.width || b.height<31*zoom || b.top<0 || !taskVisible(row))return;
+      const app=row===menuRow;
+      // Reserve macOS traffic lights independently from the movable trigger.
+      let left=Math.max(b.left,app?0:r.left,b.top<30?84:0)+10*zoom;
+      const right=Math.min(b.right,app?innerWidth:r.right,innerWidth)-10*zoom;
+      const occupied=[];
+      function block(rect){
+        if(rect?.width && rect.height && rect.bottom>b.top && rect.top<b.bottom)occupied.push(rect);
       }
-      if(right-left>=154*zoom){
-        space=right-left;
-        const margin=Math.min(186*zoom,space/2);
-        x=Math.max(left+margin,Math.min(right-margin,x));
-        y=top.top+top.height/2;
-      }else y=top.bottom+20*zoom;
+      block(dockRect);
+      for(const n of controls.get(row))block(n.getBoundingClientRect());
+      let best;
+      function consider(end){
+        const width=end-left;
+        if(width<154*zoom || (best && width<=best.width))return;
+        const margin=Math.min(186*zoom,width/2);
+        best={width,x:Math.max(left+margin,Math.min(end-margin,center)),y:b.top+b.height/2};
+      }
+      for(const rect of occupied.sort((a,b)=>a.left-b.left)){
+        consider(Math.min(right,rect.left-8*zoom));
+        left=Math.max(left,rect.right+8*zoom);
+      }
+      consider(right);
+      return best;
     }
-    chip.style.left=Math.round(x/zoom)+'px';
-    chip.style.top=Math.round(y/zoom)+'px';
-    chip.style.maxWidth=Math.max(60,Math.min(372,space/zoom))+'px';
-    setAttr(chip,'data-compact',space<288*zoom?'':null);
+    const fit=gap(bar) || gap(menuRow);
+    // Never cover the transcript just to keep a clock visible. Keep its
+    // original start and skip per-second text changes until space returns.
+    setAttr(chip,'data-no-room',fit?null:'');
+    if(!fit){clearTimeout(clockTimer);clockTimer=0;return;}
+    if(!clockTimer && !finishedAt)tick();
+    chip.style.left=Math.round(fit.x/zoom)+'px';
+    chip.style.top=Math.round(fit.y/zoom)+'px';
+    chip.style.maxWidth=Math.floor(Math.min(372,fit.width/zoom))+'px';
+    setAttr(chip,'data-compact',fit.width<288*zoom?'':null);
   }
   function dropIsland(){
     clearTimeout(clockTimer);clockTimer=0;
     clearTimeout(expiry);expiry=0;
-    enter?.cancel();enter=null;size.disconnect();
+    enter?.cancel();enter=null;releaseHeader();
     chip?.remove();chip=bar=meta=glyph=label=clock=null;
     stamp='';placed=false;
   }
   function tick(){
     clearTimeout(clockTimer);clockTimer=0;
-    if(!clock || doc.hidden)return;
+    if(!clock || doc.hidden || (chip.hasAttribute('data-no-room') && !finishedAt))return;
     const elapsed=Math.max(0,(finishedAt||taskNow())-started),secs=Math.floor(elapsed/1000);
     const display=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
     if(clock.data!==display)clock.data=display;
@@ -352,9 +441,8 @@ function mountTaskFeedback(away=()=>false) {
       // Initial ResizeObserver delivery sees the final host layout before
       // paint. Avoid synchronously flushing layout around a newly added chip.
       watchHeader();
-      size.observe(pane);
       doc.body.append(chip);
-    }else if(bar && !bar.isConnected)position();
+    }else if(bar?.isConnected===false || menuRow?.isConnected===false)watchHeader();
     if(!running && !finishedAt){
       finishedAt=taskNow();
       if(!started)started=finishedAt;
@@ -423,7 +511,7 @@ function mountTaskFeedback(away=()=>false) {
     endDemo();stopFlow();
     if(keepIsland){
       clearTimeout(clockTimer);clockTimer=0;
-      size.disconnect();bar=null;
+      releaseHeader();
     }else dropIsland();
     live={phase:'idle'};lastPhase='idle';pane=box=view=timing=null;started=finishedAt=0;
     if(disposed || !config.enabled || !config.taskIsland)clocks.clear();
@@ -438,7 +526,7 @@ function mountTaskFeedback(away=()=>false) {
         !demo && live.busy && state.busy && target && main);
       clear(carry);
       box=target;pane=main;view=page;
-      if(carry){watchHeader();size.observe(pane);}
+      if(carry)watchHeader();
     }
     if(!config.enabled || !config.taskIsland){clocks.clear();timing=null;}
     if(!box||!main){mascot.apply(null,'idle');return;}
@@ -474,6 +562,6 @@ function mountTaskFeedback(away=()=>false) {
     },2900);
     return true;
   }
-  listen(win,'resize',position);
+  listen(win,'resize',reposition);
   return {apply,preview,clear,stopFlow,suspend:clear};
 }

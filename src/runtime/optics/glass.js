@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -78,6 +79,17 @@ function createPointerFrames() {
     }
   }
   return {request,cancel};
+}
+
+// Keep the static edge mask independent from its narrow moving highlight.
+// Both panes use the same two transparent, pointer-inert pieces.
+function createGlassLight() {
+  const light=doc.createElement('i'),edge=doc.createElement('i');
+  light.className='cp-glass-light';
+  light.setAttribute('aria-hidden','true');
+  edge.className='cp-glass-edge';
+  light.append(edge);
+  return light;
 }
 
 function mountLiquidGlass(pacer, deferring, measuredBox, pointerFrames) {
@@ -177,9 +189,7 @@ function mountLiquidGlass(pacer, deferring, measuredBox, pointerFrames) {
       release(!!(svg?.isConnected && image?.isConnected && displacement?.isConnected));
       box=next;
       box.querySelectorAll(':scope > .cp-glass-light').forEach(node=>node.remove());
-      specular=doc.createElement('i');
-      specular.className='cp-glass-light';
-      specular.setAttribute('aria-hidden','true');
+      specular=createGlassLight();
       box.append(specular);
     }
     const radius=parseFloat(getComputedStyle(box).borderTopLeftRadius)||18;

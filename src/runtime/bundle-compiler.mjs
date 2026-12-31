@@ -1,3 +1,4 @@
+/* Codex Prism R10 · Modified 2026-12-31 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R9 · Modified 2026-12-30 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R8 · Modified 2026-12-28 · GPL-3.0-only · See NOTICE */
 /* Codex Prism R7 · Modified 2026-12-27 · GPL-3.0-only · See NOTICE */
@@ -24,10 +25,10 @@ export const UI_PARTS = Object.freeze([...scripts,...styles,...dock]);
 // R6 receivers check every signed entry name. An already-running R6 also
 // rereads the same files from disk. Pack both forms with identical contents.
 // The checkout stores feature modules separately. An installed app has
-// exactly the 30 combined files expected by an R6–R8 receiver.
+// exactly the 30 combined files expected by an R6–R10 receiver.
 const modules = {
-  'composer-controls.js': ['usage-calendar.js','quota.js','model-usage.js'],
-  'composer-controls.css': ['usage-calendar.css','model-usage.css'],
+  'composer-controls.js': ['usage-calendar.js','quota.js','model-usage.js','locate.js'],
+  'composer-controls.css': ['usage-calendar.css','model-usage.css','locate.css'],
   'dock-views.js': ['view-tuning.js','pet-gallery.js'],
   'dock.css': ['dock-tuning.css','pet-gallery.css','quota.css'],
   'theme-styles.css': ['typography.css','surface-polish.css'],
@@ -71,6 +72,9 @@ function bundledPart(name) {
   if (name==='composer-controls.js' && source.includes('typeof createModelUsage') &&
       (!source.includes('function createModelUsage(') || (separate && !readPart('model-usage.css').includes('.cp-model-line'))))
     throw Error('Incomplete model usage sources');
+  if ((name==='composer-controls.js' && !source.includes('function mountLocate(') ||
+       name==='composer-controls.css' && !source.includes('#codex-prism-locate')) &&
+      readPart('runtime-entry.js').includes('typeof mountLocate'))throw Error('Incomplete locator sources');
   return source;
 }
 

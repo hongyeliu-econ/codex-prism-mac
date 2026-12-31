@@ -1,10 +1,10 @@
-# Codex Prism R9 for macOS
+# Codex Prism R10 for macOS
 
 [简体中文](README.md) · **English** · [Releases](https://github.com/hongyeliu-econ/codex-prism-mac/releases) · [Changelog](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
 
-**R9 (v0.3.12) is a local build of this independent fork, modified on 2026-12-30.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+**R10 (v0.3.13) is a local build of this independent fork, modified on 2026-12-31.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
 
 ![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r7-dark.png)
 
@@ -12,18 +12,18 @@ Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, a
 
 You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
 
-1. Review the permissions below. Build R9 from this checkout or verify the supplied `Codex-Prism-R9-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
+1. Review the permissions below. Build R10 from this checkout or verify the supplied `Codex-Prism-R10-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
 2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
 3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
 4. To return to the original interface, quit the client and reopen it from its official icon.
 
 The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it, review the source and build locally. To run the source directly, keep all files together, start a terminal in the directory containing `launch.mjs` and run `node launch.mjs`. No npm installation is needed at runtime.
 
-## Using R9
+## Using R10
 
-Opt in under **Look → Usage heatmap**. Select **Models** on the new chat page, then expand a model to see its reasoning levels. Prism estimates these groups from local events. Older totals and ambiguous readings appear under Unclassified. Forks keep their own usage indicators. A composer temporarily hides its indicators during a question.
+Click the locator beside the native sidebar control, or choose **System → Find chat or project**. Prism can open a collapsed sidebar, expand a confirmed group and highlight the current entry. Ambiguous or missing targets produce a short message. You can hide the toolbar shortcut and use the Dock instead.
 
-The rim and glint share one frame callback. Scrolling through a long chat needs fewer page scans. The existing themes, companion, wallpaper and animation timing are preserved. Use the full R9 app to install the launcher and background service changes.
+Persistent sessions, forks, side chats and identifiable subagents have separate usage indicators. Questions and approvals keep the original timer. R10 preserves wallpaper and motion preferences, moves the two glass highlights on small surfaces and avoids repeated work during long chat scrolling.
 
 | Goal | Setting |
 | --- | --- |
@@ -43,7 +43,7 @@ The rim and glint share one frame callback. Scrolling through a long chat needs 
 
 ![Independent usage bars in the main and side conversations](docs/images/r7-side-dark.png)
 
-R9 retains the R7 improvements to caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
+R10 retains the R7 improvements to caret placement at different zoom levels and during IME input, per-chat timers, and companion placement near queued actions. With a Prism palette and wallpaper enabled, [Settings](docs/images/r7-settings-dark.png) and Profile share one backdrop. This includes standalone profiles, previews and right-hand profile tabs. Edit fields and confirmation dialogs retain their own surfaces. These offline examples use the R7 renderer and bundled wallpaper. All projects, conversations and usage figures are fictional. The actual appearance varies with window size and client version.
 
 ## Permissions, storage and updates
 
@@ -60,7 +60,7 @@ Daily, weekly and model views use the same 7, 30 or 365 day range. Weeks start o
 
 Model history stores numeric catalog entries and daily aggregates only. Each day supports 32 model and effort combinations. Shares use the total for the selected period. Unidentified models, private aliases and additional combinations contribute to Unclassified. Clear history to remove this breakdown along with daily totals.
 
-If a matching update covers only one limit, a missing period can retain its original timestamp and expiry. A “Last read” label marks that period. A reported spending restriction suspends estimates. Limit readings come from local Codex notifications in this window. They stay in memory and expire after 30 minutes without fresh data or when the period resets. Estimates require three samples spanning at least five minutes and two increases totaling at least two percentage points. Pausing collection or clearing history drops these samples. Prism makes no additional account requests.
+If a matching update covers only one limit, a missing period can retain its original timestamp and expiry. A “Last read” label marks that period. A reported spending restriction suspends estimates. Recheck locally validates the current window’s readings and expiry without contacting an account service. Where available, the card explains connection, authentication mode and stale samples. Limit readings come from local Codex notifications in this window. They stay in memory and expire after 30 minutes without fresh data or when the period resets. Estimates require three samples spanning at least five minutes and two increases totaling at least two percentage points. Pausing collection or clearing history drops these samples. Prism makes no additional account requests.
 
 ## Build and test
 
@@ -71,7 +71,7 @@ npm test
 npm run build
 ```
 
-The archive is written to `outputs/Codex-Prism-R9-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
+The archive is written to `outputs/Codex-Prism-R10-macOS-arm64.zip`. The optional offline renderer suite uses `playwright-core` and a compatible Chrome executable. Set `PRISM_BROWSER_PATH` to select a non-default browser.
 
 ```sh
 npm install --no-save --package-lock=false --ignore-scripts playwright-core

@@ -1,0 +1,29 @@
+/* Codex Prism R10 · Added 2026-12-31 · GPL-3.0-only · See NOTICE */
+#codex-prism-locate {
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  width:26px;height:26px;flex:0 0 26px;box-sizing:border-box;
+  padding:0;margin:0;border:0;border-radius:7px;background:none;color:var(--cp-muted);
+  -webkit-app-region:no-drag;app-region:no-drag;cursor:pointer;
+  &:hover,&:focus-visible {color:var(--cp-ink);background:color-mix(in srgb,currentColor 9%,transparent)}
+  &:focus-visible {outline:2px solid var(--cp-tint);outline-offset:-1px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #codex-prism-locate[data-cp-motion] {
+    & svg {transition:transform 220ms var(--codex-prism-spring,ease-out)}
+    &:hover svg {transform:rotate(90deg) scale(1.06)}
+    &:active svg {transform:rotate(90deg) scale(.91)}
+  }
+}
+[data-cp-locate-target] {
+  outline:2px solid var(--cp-tint)!important;outline-offset:-2px!important;
+  background-color:color-mix(in srgb,var(--cp-tint) 14%,var(--cp-card))!important;
+}
+#codex-prism-locate-status {
+  position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:2147483600;
+  pointer-events:none;max-width:min(90vw,420px);padding:8px 14px;
+  border:1px solid var(--cp-line);border-radius:12px;box-shadow:0 4px 24px #0003;
+  color:var(--cp-ink);background:var(--cp-card);font:500 13px/1.5 system-ui;text-align:center;
+}
+@media (forced-colors:active) {
+  #codex-prism-locate:focus-visible,[data-cp-locate-target] {outline-color:Highlight!important}
+}
