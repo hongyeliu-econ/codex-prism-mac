@@ -4,7 +4,7 @@
 
 Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, adjustable reading contrast, a glass composer and pixel companions. Press **Option + Shift + P** to open the Dock. Prism starts the client through a separate launcher and leaves the official app bundle intact.
 
-**R10 (v0.3.13) is a local build of this independent fork, modified on 2026-12-31.** It is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
+**[R10 (v0.3.13) stable release](https://github.com/hongyeliu-econ/codex-prism-mac/releases/tag/v0.3.13) · 2026-12-31** This independent fork is based on [YZLSHAKE’s macOS port v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f), derived from [XiGuaOhh’s Codex Prism](https://github.com/XiGuaOhh/codex-prism) and [RMvdesi’s Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Neither OpenAI nor the upstream authors endorse this edition.
 
 ![Obsidian, syntax highlighting, the glass composer and the appearance panel](docs/images/r7-dark.png)
 
@@ -12,10 +12,12 @@ Personalize a compatible ChatGPT or Codex desktop client with live wallpapers, a
 
 You need an Apple Silicon Mac, macOS 13 or later, Node.js 22 or later, and a supported official desktop client. Place `ChatGPT.app` or `Codex.app` in `/Applications` or `~/Applications`. The launcher checks the client’s code signature and bundle identifier. Not every app with the same name uses a compatible web renderer.
 
-1. Review the permissions below. Build R10 from this checkout or verify the supplied `Codex-Prism-R10-macOS-arm64.zip` against its matching `SHA256SUMS.txt`. Extract the app and keep a backup of your previous copy before installing it in Applications. This local build has no GitHub release.
+1. Review the permissions below. Download the [R10 application](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.13/Codex-Prism-R10-macOS-arm64.zip) and [SHA-256 checksums](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.13/SHA256SUMS.txt), verify the ZIP and extract it. You can also build from source.
 2. Save your work, wait for active tasks to finish and quit the official client with **⌘Q**.
-3. Launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
+3. Back up the previous copy of Prism, put the new app in Applications and launch **Codex Prism**. Press **⌥⇧P** or select the prism in the title bar. On a fresh installation, open **系统 → 界面语言 → EN** to switch to English.
 4. To return to the original interface, quit the client and reopen it from its official icon.
+
+**Upgrading from R6 or R7 in this fork**　Install the full app to get the new launcher and file handling safeguards. For just the interface, choose **System → Live UI updates** and confirm the update. This keeps your existing launcher and service.
 
 The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it, review the source and build locally. To run the source directly, keep all files together, start a terminal in the directory containing `launch.mjs` and run `node launch.mjs`. No npm installation is needed at runtime.
 

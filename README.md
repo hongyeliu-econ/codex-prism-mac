@@ -4,7 +4,7 @@
 
 给兼容的 ChatGPT / Codex 桌面客户端加上动态壁纸、阅读对比度、液态玻璃和像素伙伴。按 **⌥⇧P** 可以切换配色、调整背景或暂时关闭效果。独立启动器不改写官方应用包。
 
-**R10（v0.3.13）是独立修改版的本机构建，修改日期为 2026-12-31。** 基于 [YZLSHAKE 的 macOS 移植版 v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f)，上游为 [XiGuaOhh / Codex Prism](https://github.com/XiGuaOhh/codex-prism)，原作为 [RMvdesi / Obsidian Prism](https://github.com/RMvdesi/obsidian-prism)。本版由社区独立维护，未获 OpenAI 或上游作者背书。
+**[R10（v0.3.13）正式版](https://github.com/hongyeliu-econ/codex-prism-mac/releases/tag/v0.3.13) · 2026-12-31** 基于 [YZLSHAKE 的 macOS 移植版 v0.3.8](https://github.com/YZLSHAKE/codex-prism-mac/tree/2d6e6327102c82c37f78f7dcd5dcfc035284259f)，上游为 [XiGuaOhh / Codex Prism](https://github.com/XiGuaOhh/codex-prism)，原作为 [RMvdesi / Obsidian Prism](https://github.com/RMvdesi/obsidian-prism)。本版由社区独立维护，未获 OpenAI 或上游作者背书。
 
 ![暖白主题下的对话、语法高亮、桌宠和阅读对比度开关](docs/images/r7-light.png)
 
@@ -12,12 +12,14 @@
 
 需要 **Apple Silicon Mac、macOS 13 或更高版本、Node.js 22 或更高版本**，以及兼容的官方桌面客户端。应用包也需要 Node.js。将 `ChatGPT.app` 或 `Codex.app` 放在 `/Applications` 或 `~/Applications`。部分同名客户端采用不同的技术架构，启动器只接受签名和应用标识匹配的版本。
 
-1. 先阅读下方的权限说明。可从本版源码构建，或用随附的 `SHA256SUMS.txt` 核对 `Codex-Prism-R10-macOS-arm64.zip` 后解压，备份原版并将新应用放入「应用程序」。这个本机版本尚未发布到 GitHub。
+1. 先阅读下方的权限说明。下载 [R10 完整应用](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.13/Codex-Prism-R10-macOS-arm64.zip) 和 [SHA-256 校验清单](https://github.com/hongyeliu-econ/codex-prism-mac/releases/download/v0.3.13/SHA256SUMS.txt)，核对后解压。也可以从源码构建。
 2. 保存工作，等待任务完成，按 **⌘Q** 完全退出桌面客户端。
-3. 双击 **Codex Prism.app**，由 Prism 启动客户端。
+3. 备份原有的 Prism，把新版放入「应用程序」，双击 **Codex Prism.app** 启动客户端。
 4. 按 **⌥⇧P**，或点击标题栏的棱镜。要恢复官方界面，完全退出后从官方图标重新启动。
 
 也可从完整源码目录运行 `node launch.mjs`，或双击 `启动 Prism.command`。运行时无需安装 npm 依赖。应用使用本机临时签名，未经 Apple 公证。若系统拦截，请先核实来源，或审阅源码后自行构建。
+
+**从本仓库的 R6 或 R7 升级**　建议安装完整应用，以获得新版启动器和后台的文件保护。只更新界面可在 **系统 → 界面热更新** 中检查并确认安装，现有启动器和后台保持原版本。
 
 ## 使用 R10
 

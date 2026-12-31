@@ -2,7 +2,7 @@
 
 ## v0.3.13 · R10 · 2026-12-31
 
-本机构建，沿用 R9 的后台、签名验证与更新源。
+R10 正式版包含 R8 和 R9 的改进。由 R6 或 R7 升级时，安装完整应用可同时获得启动器和后台的更新。签名界面包仅更新界面。
 
 - 新增侧栏定位按钮和系统页备用入口，可按需展开能确认归属的分组并高亮当前对话或项目。
 - 修复 Persistent 标识差异导致用量缺失的问题。分开处理同轮分叉、分离窗口、不同主机、侧聊和有明确来源的子代理。保留原有热力图总量口径。
@@ -10,7 +10,7 @@
 - 额度面板解释客户端报告的连接状态和过期原因，支持本地复查。沿用可选记录，未增加账号请求。
 - 调整深浅主题同步、推理滑块、壁纸上的用户文字和语音按钮。静态背景只移动两层高光，视频壁纸保留原流光绘制方式。减少滚动与菜单引发的整页扫描，保留原有动效速度。
 
-Local build. R10 adds an optional sidebar locator with a System fallback, handles Persistent thread IDs and separates related conversations. Task timing survives question and approval cards. The task indicator and pets avoid more native controls. Quota diagnostics recheck local samples only. Theme, picker, prompt and voice styles, long-chat scrolling and compositor highlights have been updated. R9 storage and the update channel remain in place.
+This stable release includes the R8 and R9 changes below. Install the full app for launcher and service improvements. R10 adds an optional sidebar locator with a System fallback, handles Persistent thread IDs and separates related conversations. Task timing survives question and approval cards. The task indicator and pets avoid more native controls. Quota diagnostics recheck local samples only. Theme, picker, prompt and voice styles, long-chat scrolling and compositor highlights have been updated. R9 storage and the update channel remain in place.
 
 ## v0.3.12 · R9 · 2026-12-30
 
