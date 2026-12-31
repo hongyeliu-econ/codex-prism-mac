@@ -318,6 +318,7 @@ function applyAll(refreshDock = true) {
     'perf-mode': config.performanceMode ? 'performance' : null,
     'reduce-codex-motion': config.reduceCodexMotion ? '1' : null,
     'dot-background':config.dotBackground?'1':null,
+    'video-backdrop':config.wallpaper.enabled && !config.wallpaper.scene && config.wallpaper.kind==='video'?'1':null,
     'side-chat':preferences.sideChat?null:'off',
     'title-style':config.immersiveTitle?config.titleStyle:null,
     corners: config.cornerStyle, bubble: config.bubbleStyle, glow: +(config.ambientGlow && config.intensity > 0),

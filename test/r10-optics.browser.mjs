@@ -1,7 +1,7 @@
 /* Codex Prism R10 · Added 2026-12-31 · GPL-3.0-only · See NOTICE */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,html,frames} from './r7-harness.mjs';
+import {fixture,html,frames,hostPatch} from './r7-harness.mjs';
 
 test('only the two glints translate across the lens and both retain their original reach',async t=>{
   const p=await fixture(t,{liquidGlass:true,themeMode:'dark',motionLevel:'ultra',intensity:80,
@@ -34,4 +34,27 @@ test('only the two glints translate across the lens and both retain their origin
   assert.equal(b.mask,a.mask);
   await p.mouse.move(10,46);await frames(p,4);
   assert.equal(await box.locator('.cp-glass-edge').evaluate(n=>getComputedStyle(n,'::before').opacity),'0');
+});
+
+test('switching wallpapers chooses the video lighting path for both composers and restores static glints',async t=>{
+  const split=html.replace('<main data-app-shell-main-surface>','<main data-app-shell-main-surface style="margin-right:350px">')
+    .replace('</main>',`</main><section data-work-side-chat="true" style="position:fixed;right:0;width:342px;bottom:15px">
+      <div data-composer-surface-variant="default"><div data-composer-input-layout>
+      <div class="ProseMirror" contenteditable="true"><p>Side</p></div></div></div></section>`);
+  const config={liquidGlass:true,themeMode:'dark',motionLevel:'ultra',intensity:80,mascot:{enabled:false}};
+  const wp={enabled:true,scene:'aurora'},video={enabled:true,file:'@spectrum',kind:'video',mime:'video/mp4',scene:''};
+  const p=await fixture(t,{...config,wallpaper:wp},split);
+  const lights=p.locator('.cp-glass-light');
+  const state=async wallpaper=>{
+    await hostPatch(p,{...config,wallpaper});await frames(p,4);
+    return lights.evaluateAll(els=>els.map(n=>[
+      getComputedStyle(n.firstElementChild).display==='none',
+      getComputedStyle(n,'::after').backgroundImage.includes('radial-gradient'),
+      getComputedStyle(n,'::before').transform!=='none'
+    ]));
+  };
+  const tiled=[false,false,true],direct=[true,true,false];
+  assert.deepEqual(await state(wp),[tiled,tiled]);
+  assert.deepEqual(await state(video),[direct,direct]);
+  assert.deepEqual(await state({...video,scene:'aurora'}),[tiled,tiled]);
 });

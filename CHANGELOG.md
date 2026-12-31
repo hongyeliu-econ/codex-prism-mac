@@ -8,7 +8,7 @@
 - 修复 Persistent 标识差异导致用量缺失的问题。分开处理同轮分叉、分离窗口、不同主机、侧聊和有明确来源的子代理。保留原有热力图总量口径。
 - 任务计时器避开菜单、标签和棱镜入口，等待回答或审批时延续同一计时。改进文件数识别和桌宠对新版滚动按钮的避让。
 - 额度面板解释客户端报告的连接状态和过期原因，支持本地复查。沿用可选记录，未增加账号请求。
-- 调整深浅主题同步、推理滑块、壁纸上的用户文字和语音按钮。移动两层高光时保留静态边框，减少滚动与菜单引发的整页扫描，保留原有动效速度。
+- 调整深浅主题同步、推理滑块、壁纸上的用户文字和语音按钮。静态背景只移动两层高光，视频壁纸保留原流光绘制方式。减少滚动与菜单引发的整页扫描，保留原有动效速度。
 
 Local build. R10 adds an optional sidebar locator with a System fallback, handles Persistent thread IDs and separates related conversations. Task timing survives question and approval cards. The task indicator and pets avoid more native controls. Quota diagnostics recheck local samples only. Theme, picker, prompt and voice styles, long-chat scrolling and compositor highlights have been updated. R9 storage and the update channel remain in place.
 

@@ -23,7 +23,7 @@ The launcher is ad hoc signed and has no Apple notarization. If macOS blocks it,
 
 Click the locator beside the native sidebar control, or choose **System → Find chat or project**. Prism can open a collapsed sidebar, expand a confirmed group and highlight the current entry. Ambiguous or missing targets produce a short message. You can hide the toolbar shortcut and use the Dock instead.
 
-Persistent sessions, forks, side chats and identifiable subagents have separate usage indicators. Questions and approvals keep the original timer. R10 preserves wallpaper and motion preferences, moves the two glass highlights on small surfaces and avoids repeated work during long chat scrolling.
+Persistent sessions, forks, side chats and identifiable subagents have separate usage indicators. Questions and approvals keep the original timer. R10 preserves wallpaper and motion preferences and avoids repeated work during long chat scrolling. Static backgrounds use two small moving highlights. Video wallpapers keep the original lighting path.
 
 | Goal | Setting |
 | --- | --- |

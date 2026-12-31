@@ -889,6 +889,24 @@ html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-com
 .cp-glass-light {
   border-radius:inherit; position:absolute; inset:0; z-index:13; pointer-events:none;
   user-select:none; overflow:hidden; opacity:calc(.4 + .6 * var(--cp-glass-amount));
+  &::before {opacity:var(--cp-hot,0);transition:opacity 140ms ease;}
+}
+/* A video already composites every frame. Keep its original single masked
+   surface instead of adding two translucent moving layers above the lens. */
+html[data-codex-prism-video-backdrop] .cp-glass-light {
+  & > .cp-glass-edge {display:none;}
+  &::before,&::after {content:"";position:absolute;inset:0;border-radius:inherit;}
+  &::before {
+    background:radial-gradient(ellipse calc(144px * var(--cp-rim-range,1)) calc(80px * var(--cp-rim-range,1)) at var(--cp-x,20%) var(--cp-y,0),color-mix(in srgb,var(--cp-tint) var(--cp-lens-glint,8%),transparent),transparent);
+  }
+  &::after {
+    padding:1px;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+    background:radial-gradient(ellipse calc(142px * var(--cp-rim-range,1)) calc(92px * var(--cp-rim-range,1)) at var(--cp-x,22%) var(--cp-y,0),rgb(255 255 255 / calc(.84 * var(--cp-hot,0))),transparent),
+      linear-gradient(128deg,#ffffff9c,transparent 16%,transparent 68%,color-mix(in srgb,var(--cp-tint) 46%,transparent) 92%,#ffffff47);
+  }
+}
+html:not([data-codex-prism-video-backdrop]) .cp-glass-light {
   /* Rasterize the two radial gradients at their natural size. Pointer
      movement changes only their translation. The clipping paths, static
      sheen, radius, intensity and original 140ms fade stay in place. */
@@ -900,7 +918,6 @@ html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-com
   }
   &::before {
     background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--cp-tint) var(--cp-lens-glint,8%),transparent),transparent);
-    opacity:var(--cp-hot,0);transition:opacity 140ms ease;
   }
   & > .cp-glass-edge {
     position:absolute;inset:0;box-sizing:border-box;pointer-events:none;border-radius:inherit;
